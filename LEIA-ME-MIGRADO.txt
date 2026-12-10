@@ -1,0 +1,17 @@
+Este diretorio NAO e mais a instalacao em producao do Plift Sys.
+
+Em 25/10/2026 o sistema foi movido para:
+  C:\ProgramData\PliftSys\app
+
+O servico do Windows "Plift Sys - Servidor Web" (PliftSys) roda a partir
+desse novo local, como LocalSystem, e inicia automaticamente com o Windows.
+
+Os dados reais (instance\master.sqlite3 e instance\companies) tambem estao
+no novo local. Esta copia aqui e apenas um retrato (backup) do momento da
+migracao: alteracoes feitas nela NAO afetam o sistema em producao.
+
+Backup do banco feito antes da migracao:
+  C:\ProgramData\PliftSys\backup\
+
+Documentacao operacional:
+  C:\ProgramData\PliftSys\OPERACAO.md

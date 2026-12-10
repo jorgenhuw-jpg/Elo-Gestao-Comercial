@@ -1,0 +1,133 @@
+{% extends 'base.html' %}
+{% block title %}{{ title }} · Plift Sys{% endblock %}
+{% block content %}
+<div class="page-heading">
+	<div>
+		<div class="eyebrow">CADASTROS</div>
+		<h1>{{ title }}</h1>
+		<p>{% if endpoint == 'catalog.products' %}Preço, custo e nível de reposição.{% else %}Fornecedores mantidos na base isolada da empresa.{% endif %}</p>
+	</div>
+	<button class="btn btn-primary" data-bs-toggle="collapse" data-bs-target="#newForm">{{ 'Editar cadastro' if editing else 'Novo cadastro' }}</button>
+</div>
+
+<div class="collapse mb-3 {% if editing %}show{% endif %}" id="newForm">
+	<form method="post" action="{% if endpoint == 'catalog.products' %}{{ url_for('catalog.product_save') }}{% else %}{{ url_for('catalog.supplier_save') }}{% endif %}" class="panel form-panel">
+		<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+		<input type="hidden" name="id" value="{{ editing.id if editing else '' }}">
+		<div class="row g-3">
+			{% if endpoint == 'catalog.products' %}
+			<div class="col-md-2"><label class="form-label">SKU</label><input class="form-control" name="sku" maxlength="60" value="{{ editing.sku if editing else '' }}"></div>
+			<div class="col-md-4"><label class="form-label">Nome *</label><input class="form-control" name="name" required maxlength="160" value="{{ editing.name if editing else '' }}"></div>
+			<div class="col-md-2"><label class="form-label">Categoria</label><input class="form-control" name="category" value="{{ editing.category if editing else '' }}"></div>
+			<div class="col-md-2"><label class="form-label">Venda (R$) *</label><input class="form-control" name="price" required inputmode="decimal" value="{{ '%.2f'|format(editing.price_cents/100)|replace('.',',') if editing else '' }}"></div>
+			<div class="col-md-2"><label class="form-label">Custo (R$)</label><input class="form-control" name="cost" inputmode="decimal" value="{{ '%.2f'|format(editing.cost_cents/100)|replace('.',',') if editing else '0' }}"></div>
+			<div class="col-md-2"><label class="form-label">Estoque</label><input class="form-control" name="stock" type="number" step="1" min="0" value="{{ editing.stock if editing else '0' }}"></div>
+			<div class="col-md-2"><label class="form-label">Alerta no mínimo</label><input class="form-control" name="min_stock" type="number" step="1" min="0" value="{{ editing.min_stock if editing else '0' }}"></div>
+			{% else %}
+			<div class="col-md-4"><label class="form-label">Nome *</label><input class="form-control" name="name" required maxlength="160" value="{{ editing.name if editing else '' }}"></div>
+			<div class="col-md-2"><label class="form-label">CPF/CNPJ</label><input class="form-control" name="document" maxlength="20" inputmode="numeric" data-mask="document" autocomplete="off" value="{{ format_document(editing.document) if editing else '' }}"></div>
+			<div class="col-md-3"><label class="form-label">Telefone</label><input class="form-control" name="phone" maxlength="30" value="{{ editing.phone if editing else '' }}"></div>
+			<div class="col-md-3"><label class="form-label">E-mail</label><input class="form-control" type="email" name="email" maxlength="150" value="{{ editing.email if editing else '' }}"></div>
+			{% endif %}
+		</div>
+		<div class="d-flex gap-2 mt-3">
+			<button class="btn btn-primary">Salvar</button>
+			{% if editing %}<a class="btn btn-outline-secondary" href="{{ url_for(endpoint) }}">Cancelar</a>{% endif %}
+		</div>
+	</form>
+</div>
+
+<section class="panel">
+	<div class="table-responsive">
+		<table class="table align-middle">
+			<thead>
+				<tr>
+					{% if endpoint == 'catalog.products' %}<th>SKU</th><th>Produto</th><th>Categoria</th><th>Preço</th><th>Custo</th><th>Estoque</th><th>Mínimo</th><th>Ações</th>{% else %}<th>Nome</th><th>CPF/CNPJ</th><th>Telefone</th><th>E-mail</th><th></th>{% endif %}
+				</tr>
+			</thead>
+			<tbody>
+				{% for item in items %}
+				<tr>
+					{% if endpoint == 'catalog.products' %}
+					<td>{{ item.sku or '—' }}</td>
+					<td class="fw-semibold">{{ item.name }}</td>
+					<td>{{ item.category or '—' }}</td>
+					<td>{{ fmt(item.price_cents) }}</td>
+					<td>{{ fmt(item.cost_cents) }}</td>
+					<td><span class="badge text-bg-{{ 'warning' if item.stock<=item.min_stock else 'light' }}">{{ item.stock|int }}</span></td>
+					<td>{{ item.min_stock|int }}</td>
+					<td>
+						<div class="d-flex gap-2">
+							<a class="btn btn-sm btn-outline-primary" href="{{ url_for(endpoint,edit=item.id) }}">Editar</a>
+							<button class="btn btn-sm btn-outline-primary" data-bs-toggle="collapse" data-bs-target="#stock{{ item.id }}">Estoque</button>
+							<form method="post" action="{{ url_for('catalog.product_deactivate',pid=item.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-sm btn-outline-secondary">Desativar</button></form>
+						</div>
+					</td>
+					{% else %}
+					<td class="fw-semibold">{{ item.name }}</td>
+					<td>{{ format_document(item.document) if item.document else '—' }}</td>
+					<td>{{ item.phone or '—' }}</td>
+					<td>{{ item.email or '—' }}</td>
+					<td>
+						<div class="d-flex gap-2">
+							<a class="btn btn-sm btn-outline-primary" href="{{ url_for(endpoint,edit=item.id) }}">Editar</a>
+							<form method="post" action="{{ url_for('catalog.contact_deactivate',pid=item.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-sm btn-outline-secondary">Desativar</button></form>
+						</div>
+					</td>
+					{% endif %}
+				</tr>
+				{% if endpoint == 'catalog.products' %}
+				<tr class="collapse" id="stock{{ item.id }}">
+					<td colspan="8">
+						<form class="row g-2 align-items-end" method="post" action="{{ url_for('catalog.stock_move',pid=item.id) }}">
+							<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+							<div class="col-auto"><label class="form-label">Movimento</label><select class="form-select" name="kind"><option value="ENTRADA">Entrada</option><option value="PERDA">Perda/avaria</option><option value="CONTAGEM">Contagem física</option></select></div>
+							<div class="col-auto"><label class="form-label">Quantidade</label><input class="form-control" type="number" step="1" min="1" name="qty" required></div>
+							<div class="col"><label class="form-label">Observação</label><input class="form-control" name="note" maxlength="200"></div>
+							<div class="col-auto"><button class="btn btn-outline-primary">Registrar</button></div>
+						</form>
+					</td>
+				</tr>
+				{% endif %}
+				{% else %}
+				<tr><td colspan="{% if endpoint == 'catalog.products' %}8{% else %}5{% endif %}" class="text-center text-secondary py-5">Nenhum cadastro ativo. Adicione o primeiro acima.</td></tr>
+				{% endfor %}
+			</tbody>
+		</table>
+	</div>
+</section>
+
+{% if endpoint == 'catalog.products' %}
+<section class="panel mt-3">
+	<div class="d-flex align-items-center justify-content-between mb-3">
+		<h2 class="h5 mb-0">Produtos inativos</h2>
+	</div>
+	{% if inactive_items %}
+	<div class="table-responsive">
+		<table class="table align-middle">
+			<thead><tr><th>SKU</th><th>Produto</th><th>Categoria</th><th>Preço</th><th>Estoque</th><th>Ações</th></tr></thead>
+			<tbody>
+				{% for item in inactive_items %}
+				<tr>
+					<td>{{ item.sku or '—' }}</td>
+					<td class="fw-semibold">{{ item.name }}</td>
+					<td>{{ item.category or '—' }}</td>
+					<td>{{ fmt(item.price_cents) }}</td>
+					<td>{{ item.stock|int }}</td>
+					<td>
+						<form method="post" action="{{ url_for('catalog.product_activate', pid=item.id) }}">
+							<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+							<button class="btn btn-sm btn-outline-primary">Reativar</button>
+						</form>
+					</td>
+				</tr>
+				{% endfor %}
+			</tbody>
+		</table>
+	</div>
+	{% else %}
+	<p class="text-secondary mb-0">Nenhum produto inativo.</p>
+	{% endif %}
+</section>
+{% endif %}
+{% endblock %}

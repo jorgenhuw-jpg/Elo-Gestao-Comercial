@@ -1,0 +1,35 @@
+{% extends 'base.html' %}
+{% block title %}Limite anual · Plift Sys{% endblock %}
+{% block content %}
+{% set is_store_manager = session.user.role == 'ADMIN_LOJA' %}
+<div class="page-heading">
+    <div>
+        <div class="eyebrow">{{ 'MINHA LOJA' if is_store_manager else 'ADMINISTRAÇÃO' }}</div>
+        <h1>Limite anual de faturamento</h1>
+        <p>{{ target.name }}</p>
+    </div>
+    <a class="btn btn-outline-secondary" href="{{ url_for('main.dashboard') if is_store_manager else url_for('admin.companies') }}">Voltar</a>
+</div>
+<section class="panel form-panel" style="max-width: 560px;">
+    <form method="post">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <label class="form-label" for="annual_limit">Limite anual (R$)</label>
+        <input class="form-control" id="annual_limit" name="annual_limit" inputmode="decimal" required
+               value="{{ target.annual_limit_cents // 100 }}.{{ '%02d'|format(target.annual_limit_cents % 100) }}">
+        <div class="form-text">
+            Valor atual: {{ fmt(target.annual_limit_cents) }}. Atualize quando a empresa mudar de
+            enquadramento (MEI, Simples Nacional, LTDA) ou quando o contador revisar o limite.
+        </div>
+        <div class="alert alert-secondary small mt-3 mb-0">
+            {% if is_store_manager %}
+            Você pode alterar o limite apenas da sua própria empresa. A mudança passa a valer
+            imediatamente para o painel e o financeiro. O histórico de vendas não é alterado.
+            {% else %}
+            A mudança passa a valer imediatamente para o painel e o financeiro. O histórico de vendas não é alterado.
+            {% endif %}
+            Toda alteração fica registrada na auditoria.
+        </div>
+        <button class="btn btn-primary mt-3">Salvar limite</button>
+    </form>
+</section>
+{% endblock %}

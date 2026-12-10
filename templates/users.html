@@ -1,0 +1,80 @@
+{% extends 'base.html' %}
+{% block title %}Usuários · Plift Sys{% endblock %}
+{% block content %}
+<div class="page-heading">
+    <div>
+        <div class="eyebrow">ACESSOS</div>
+        <h1>Usuários</h1>
+        <p>Vendedores entram direto na tela de vendas.</p>
+    </div>
+</div>
+<div class="row g-3">
+    <div class="col-lg-4">
+        <form method="post" class="panel form-panel">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <h2 class="h5">Adicionar usuário</h2>
+            <label class="form-label mt-3">Nome</label>
+            <input class="form-control mb-3" name="name" required>
+            <label class="form-label">E-mail</label>
+            <input class="form-control mb-3" type="email" name="email" required>
+            <label class="form-label">Perfil</label>
+            <select class="form-select mb-3" name="role">
+                <option value="VENDEDOR">Vendedor</option>
+                {% if allow_loja %}<option value="LOJA">Loja</option>{% endif %}
+                {% if allow_admin_loja %}<option value="ADMIN_LOJA">Admin Loja</option>{% endif %}
+            </select>
+            <label class="form-label">Senha inicial</label>
+            <input class="form-control mb-3" type="password" name="password" minlength="12" required>
+            <div class="form-text mb-3">Mínimo de 12 caracteres.</div>
+            <button class="btn btn-primary w-100">Criar usuário</button>
+        </form>
+    </div>
+    <div class="col-lg-8">
+        <section class="panel">
+            <div class="table-responsive">
+                <table class="table align-middle">
+                    <thead>
+                        <tr><th>Nome</th><th>E-mail</th><th>Perfil</th><th>Ativo</th><th></th></tr>
+                    </thead>
+                    <tbody>
+                    {% for u in users %}
+                        <tr>
+                            <td class="fw-semibold">{{ u.name }}</td>
+                            <td>{{ u.email }}</td>
+                            <td>
+                                {% if u.can_edit_role %}
+                                <form method="post" action="{{ url_for('admin.change_user_role', user_id=u.id) }}" class="d-flex gap-1">
+                                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                    <select class="form-select form-select-sm" name="role" aria-label="Perfil de {{ u.name }}">
+                                        <option value="VENDEDOR" {{ 'selected' if u.role == 'VENDEDOR' else '' }}>Vendedor</option>
+                                        <option value="LOJA" {{ 'selected' if u.role == 'LOJA' else '' }}>Loja</option>
+                                        {% if allow_admin_loja %}<option value="ADMIN_LOJA" {{ 'selected' if u.role == 'ADMIN_LOJA' else '' }}>Admin Loja</option>{% endif %}
+                                    </select>
+                                    <button class="btn btn-sm btn-outline-primary">Salvar</button>
+                                </form>
+                                {% elif u.role == 'ADMIN_LOJA' %}
+                                <span class="badge text-bg-primary">Admin Loja</span>
+                                {% else %}
+                                {{ 'Loja' if u.role == 'LOJA' else 'Vendedor' }}
+                                {% endif %}
+                            </td>
+                            <td>{{ 'Sim' if u.active else 'Não' }}</td>
+                            <td>
+                                {% if u.can_toggle %}
+                                <form method="post" action="{{ url_for('admin.toggle_user', user_id=u.id) }}">
+                                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                    <button class="btn btn-sm btn-outline-secondary">{{ 'Desativar' if u.active else 'Ativar' }}</button>
+                                </form>
+                                {% endif %}
+                            </td>
+                        </tr>
+                    {% else %}
+                        <tr><td colspan="5" class="text-center text-secondary py-4">Nenhum usuário nesta loja.</td></tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    </div>
+</div>
+{% endblock %}

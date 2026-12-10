@@ -1,0 +1,69 @@
+{% extends 'base.html' %}
+{% block title %}Dados da loja · Plift Sys{% endblock %}
+{% block content %}
+<div class="page-heading">
+  <div>
+    <div class="eyebrow">ADMINISTRAÇÃO</div>
+    <h1>Dados da loja</h1>
+    <p>CNPJ ou CPF, telefone e endereço impressos nos comprovantes de pedido e de venda.</p>
+  </div>
+</div>
+<form method="post" class="panel form-panel">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <div class="row g-3">
+    <div class="col-md-8">
+      <label class="form-label">Nome da loja</label>
+      <input class="form-control" value="{{ target.name }}" readonly>
+    </div>
+    <div class="col-md-4">
+      <label class="form-label" for="document">CNPJ ou CPF</label>
+      <input class="form-control" id="document" name="document" maxlength="20"
+             inputmode="numeric" data-mask="document" autocomplete="off"
+             value="{{ format_document(target.document) if target.document else '' }}">
+    </div>
+    <div class="col-md-4">
+      <label class="form-label" for="phone">Telefone</label>
+      <input class="form-control" id="phone" name="phone" maxlength="20"
+             value="{{ format_phone(target.phone) if target.phone else '' }}">
+    </div>
+    <div class="col-md-3">
+      <label class="form-label" for="zip">CEP</label>
+      <input class="form-control" id="zip" name="zip" maxlength="9"
+             value="{{ format_zip(target.zip) if target.zip else '' }}">
+    </div>
+    <div class="col-md-5">
+      <label class="form-label" for="street">Logradouro</label>
+      <input class="form-control" id="street" name="street" maxlength="160" value="{{ target.street }}">
+    </div>
+    <div class="col-md-2">
+      <label class="form-label" for="number">Número</label>
+      <input class="form-control" id="number" name="number" maxlength="20" value="{{ target.number }}">
+    </div>
+    <div class="col-md-4">
+      <label class="form-label" for="complement">Complemento</label>
+      <input class="form-control" id="complement" name="complement" maxlength="80" value="{{ target.complement }}">
+    </div>
+    <div class="col-md-3">
+      <label class="form-label" for="district">Bairro</label>
+      <input class="form-control" id="district" name="district" maxlength="80" value="{{ target.district }}">
+    </div>
+    <div class="col-md-4">
+      <label class="form-label" for="city">Cidade</label>
+      <input class="form-control" id="city" name="city" maxlength="100" value="{{ target.city }}">
+    </div>
+    <div class="col-md-2">
+      <label class="form-label" for="state">UF</label>
+      <input class="form-control" id="state" name="state" maxlength="2" value="{{ target.state }}">
+    </div>
+  </div>
+  <div class="form-text mt-2">
+    O endereço é opcional. Se preencher qualquer campo do endereço, informe CEP, logradouro,
+    número, bairro, cidade e UF. Os dados aparecem nos próximos comprovantes emitidos.
+  </div>
+  <div class="d-flex gap-2 mt-4">
+    <button class="btn btn-primary">Salvar dados da loja</button>
+    <a class="btn btn-outline-secondary"
+       href="{{ url_for('admin.companies') if session.user.role == 'ADMIN' else url_for('main.dashboard') }}">Voltar</a>
+  </div>
+</form>
+{% endblock %}

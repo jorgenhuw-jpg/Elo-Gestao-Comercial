@@ -1,0 +1,10 @@
+__pycache__/
+.venv/
+instance/*.sqlite3
+instance/secret.key
+instance/
+tests/test-run-*/
+*.pyc
+.env
+.env.*
+!.env.example

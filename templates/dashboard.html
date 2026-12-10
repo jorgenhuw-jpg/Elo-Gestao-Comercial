@@ -1,0 +1,53 @@
+{% extends 'base.html' %}
+{% block title %}Painel · Plift Sys{% endblock %}
+{% block content %}
+<section class="launch-hero" aria-label="Resumo e status da operação">
+  <div class="launch-copy">
+    <div class="mission-line"><span class="mission-led"></span><span>CONTROLE DE MISSÃO</span><span class="mission-divider">/</span><span>Plift Sys · {{ today_label }}</span></div>
+    <h1>{{ greeting }}, {{ session.user.name.split(' ')[0] }}.<br><span>É hora de decolar.</span></h1>
+    <p>Operação conectada. Acompanhe o ritmo da sua loja e mantenha tudo na trajetória certa.</p>
+    <div class="launch-meta"><span><i></i> SISTEMAS NOMINAIS</span><span>MISSÃO 001 <b>·</b> BRASIL</span></div>
+    <a class="launch-cta" href="{{ url_for('sales.pos') }}"><span>ABRIR PONTO DE VENDA</span><b aria-hidden="true">↗</b></a>
+  </div>
+  <div class="rocket-scene" role="img" aria-label="Ilustração de um foguete decolando da plataforma">
+    <div class="rocket-coordinate coordinate-a">Plift Sys / FLIGHT SYSTEMS <span>01—07</span></div>
+    <div class="rocket-coordinate coordinate-b">ALTITUDE<br><strong>+ 000.0</strong></div>
+    <svg class="rocket-art" viewBox="0 0 520 270" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <defs>
+        <linearGradient id="rocketShell" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#fff"/><stop offset=".52" stop-color="#cdd1d3"/><stop offset="1" stop-color="#858b90"/></linearGradient>
+        <linearGradient id="rocketFlame" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#fff3c2"/><stop offset=".38" stop-color="#ff9a48"/><stop offset="1" stop-color="#ff542e" stop-opacity="0"/></linearGradient>
+        <radialGradient id="rocketGlow"><stop stop-color="#ff632f" stop-opacity=".45"/><stop offset="1" stop-color="#ff632f" stop-opacity="0"/></radialGradient>
+      </defs>
+      <path class="trajectory-line" d="M52 246C147 226 168 158 237 127s139-13 233-86"/>
+      <path class="trajectory-dash" d="M75 239c54-19 66-47 88-72"/>
+      <ellipse cx="322" cy="205" rx="105" ry="49" fill="url(#rocketGlow)"/>
+      <g class="rocket-flight"><g transform="translate(318 124) rotate(37)">
+        <path class="rocket-exhaust" d="M-13 48C-11 70-6 93 0 116 6 93 11 70 13 48Z" fill="url(#rocketFlame)"/>
+        <path d="M-16 39-28 59-10 53M16 39 28 59 10 53" fill="#ff6338"/>
+        <path d="M0-82C-16-65-20-39-20-16v62q20 13 40 0v-62C20-39 16-65 0-82Z" fill="url(#rocketShell)"/>
+        <path d="M0-82C-8-65-9-38-9-15v65q-6-2-11-5v-61C-20-39-16-65 0-82Z" fill="#fff" fill-opacity=".6"/>
+        <path d="M-20 12h40M-20 18h40" stroke="#6e7479" stroke-width="2"/>
+        <circle cy="-22" r="8" fill="#23282c" stroke="#ff784f" stroke-width="3"/>
+        <circle cy="-22" r="3" fill="#d5eff4"/>
+        <path d="M-7 42v8M7 42v8" stroke="#33383c" stroke-width="3"/>
+      </g></g>
+      <path d="M401 226V111h10v115M395 226h22M406 135h16M406 163h16M406 190h16" fill="none" stroke="#adb1b4" stroke-opacity=".38" stroke-width="2"/>
+      <path d="M0 228h500" stroke="#d7dadd" stroke-opacity=".2"/>
+      <g class="rocket-stars" fill="#fff"><circle cx="90" cy="80" r="1.4"/><circle cx="154" cy="48" r="1"/><circle cx="217" cy="84" r="1.2"/><circle cx="450" cy="75" r="1.4"/><circle cx="480" cy="145" r="1"/><circle cx="115" cy="150" r="1"/></g>
+    </svg>
+    <span class="rocket-cross cross-a">+</span><span class="rocket-cross cross-b">+</span>
+  </div>
+</section>
+<section class="kpi-grid" aria-label="Indicadores principais">
+<article class="kpi-card"><div class="kpi-top"><span class="kpi-icon icon-revenue">R$</span><span class="kpi-period">HOJE</span></div><div class="kpi-label">Vendas realizadas</div><strong class="kpi-value">{{ fmt(sales.total) }}</strong><div class="kpi-foot"><span class="kpi-detail">{{ sales.count }} venda{{ '' if sales.count==1 else 's' }} concluída{{ '' if sales.count==1 else 's' }}</span><span class="kpi-trend trend-neutral">● tempo real</span></div></article>
+<article class="kpi-card"><div class="kpi-top"><span class="kpi-icon icon-month">↗</span><span class="kpi-period">{{ month_label }}</span></div><div class="kpi-label">Faturamento do mês</div><strong class="kpi-value">{{ fmt(month.total) }}</strong><div class="kpi-foot"><span class="kpi-detail">Vendas concluídas</span><span class="kpi-indicator ind-violet"><i></i> mensal</span></div></article>
+<article class="kpi-card"><div class="kpi-top"><span class="kpi-icon icon-outflow">↘</span><span class="kpi-period">HOJE</span></div><div class="kpi-label">Despesas pagas</div><strong class="kpi-value">{{ fmt(outflow.total) }}</strong><div class="kpi-foot"><span class="kpi-detail">Saídas registradas</span><a class="kpi-link" href="{{ url_for('finance.index') }}">Ver financeiro →</a></div></article>
+<article class="kpi-card kpi-year"><div class="kpi-top"><span class="kpi-icon icon-year">⌁</span><span class="kpi-period">{{ year }}</span></div><div class="kpi-label">Limite de faturamento anual</div><strong class="kpi-value">{{ fmt(annual.total) }}</strong><div class="annual-progress"><span data-width="{{ [annual.total*100/limit,100]|min }}"></span></div><div class="kpi-foot"><span class="kpi-detail">{{ '%.1f'|format(annual.total*100/limit) }}% do limite usado</span><span class="kpi-detail">{{ fmt(limit) }}</span></div></article>
+</section>
+<section class="dashboard-main-grid">
+<article class="surface-card sales-chart-card"><div class="surface-heading"><div><span class="section-overline">DESEMPENHO</span><h2>Ritmo de vendas</h2><p>Faturamento diário nos últimos 7 dias</p></div><div class="chart-legend"><i></i> Vendas</div></div><div class="chart-total"><strong>{{ fmt(week_total) }}</strong><span>total no período</span></div><div class="weekly-chart" role="img" aria-label="Gráfico de faturamento dos últimos sete dias">{% for day in week %}<div class="chart-column"><div class="chart-track"><div class="chart-bar {{ 'bar-current' if day.today else '' }}" data-height="{{ day.height }}" title="{{ day.label }}: {{ fmt(day.total) }}"></div></div><span class="chart-day">{{ day.weekday }}</span><span class="chart-date">{{ day.day }}</span></div>{% endfor %}</div></article>
+<article class="surface-card top-products-card"><div class="surface-heading"><div><span class="section-overline">ESTE MÊS</span><h2>Mais vendidos</h2><p>Produtos por unidades vendidas</p></div><span class="heading-mark">↗</span></div>{% if popular %}<div class="top-products-list">{% for p in popular %}<div class="top-product"><span class="product-rank">{{ '%02d'|format(loop.index) }}</span><span class="product-initial">{{ p.name[:1]|upper }}</span><span class="top-product-name">{{ p.name }}</span><strong>{{ '%g'|format(p.quantity) }} <small>un.</small></strong></div>{% endfor %}</div>{% else %}<div class="dashboard-empty"><span>▤</span><strong>Sem vendas neste período</strong><p>Os produtos vendidos aparecerão aqui.</p></div>{% endif %}</article>
+</section>
+<section class="surface-card stock-card"><div class="surface-heading stock-heading"><div><span class="section-overline">ATENÇÃO NECESSÁRIA</span><h2>Reposição de estoque</h2><p>Produtos no nível mínimo ou abaixo dele</p></div><a class="text-action" href="{{ url_for('catalog.products') }}">Abrir estoque <span>↗</span></a></div>{% if low %}<div class="table-responsive"><table class="table inventory-table"><thead><tr><th>PRODUTO</th><th>CÓDIGO</th><th>SITUAÇÃO</th><th>ESTOQUE ATUAL</th><th>MÍNIMO DEFINIDO</th><th></th></tr></thead><tbody>{% for p in low %}<tr><td><span class="table-product-mark">{{ p.name[:1]|upper }}</span><strong>{{ p.name }}</strong></td><td class="sku-cell">{{ p.sku or '—' }}</td><td><span class="stock-status {{ 'status-empty' if p.stock==0 else 'status-low' }}"><i></i>{{ 'Sem estoque' if p.stock==0 else 'Repor em breve' }}</span></td><td><strong class="stock-count {{ 'count-empty' if p.stock==0 else '' }}">{{ p.stock|int }}</strong><span class="unit-caption"> unidades</span></td><td class="min-count">{{ p.min_stock|int }} un.</td><td><a class="row-action" href="{{ url_for('catalog.products',edit=p.id) }}" aria-label="Editar {{ p.name }}">↗</a></td></tr>{% endfor %}</tbody></table></div>{% else %}<div class="stock-clear"><span class="stock-clear-mark">✓</span><div><strong>Estoque em dia</strong><p>Nenhum produto precisa de reposição agora.</p></div></div>{% endif %}</section>
+<section class="dashboard-shortcuts"><div><span class="section-overline">ATALHOS</span><strong>Continue a operação</strong></div><a href="{{ url_for('cash.index') }}"><span class="shortcut-icon shortcut-cash">▣</span><span><b>Movimentar caixa</b><small>Abertura, suprimento e sangria</small></span><i>↗</i></a><a href="{{ url_for('finance.index') }}"><span class="shortcut-icon shortcut-finance">≋</span><span><b>Contas e financeiro</b><small>Entradas, despesas e vencimentos</small></span><i>↗</i></a><a href="{{ url_for('catalog.clients') }}"><span class="shortcut-icon shortcut-clients">◉</span><span><b>Carteira de clientes</b><small>Consulte e atualize cadastros</small></span><i>↗</i></a></section>
+{% endblock %}

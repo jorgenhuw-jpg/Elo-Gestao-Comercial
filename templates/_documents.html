@@ -1,0 +1,48 @@
+{% macro store_block(store) -%}
+<div class="doc-party">
+  <div class="doc-party-title">Loja</div>
+  <strong>{{ store.name }}</strong>
+  {% if store.document %}<div>{{ store.document_label }} {{ store.document }}</div>{% endif %}
+  {% if store.phone %}<div>Telefone {{ store.phone }}</div>{% endif %}
+  {% for line in store.address %}<div>{{ line }}</div>{% endfor %}
+</div>
+{%- endmacro %}
+
+{% macro party_block(title, name, document='', phone='', email='', address=[], empty_text='Não informado') -%}
+<div class="doc-party">
+  <div class="doc-party-title">{{ title }}</div>
+  {% if name %}<strong>{{ name }}</strong>{% endif %}
+  {% if document %}<div>CPF/CNPJ {{ document }}</div>{% endif %}
+  {% if phone %}<div>Telefone {{ phone }}</div>{% endif %}
+  {% if email %}<div>{{ email }}</div>{% endif %}
+  {% for line in address %}<div>{{ line }}</div>{% endfor %}
+  {% if not name and not document and not phone and not email and not address %}
+  <span class="text-secondary">{{ empty_text }}</span>
+  {% endif %}
+</div>
+{%- endmacro %}
+
+{% macro items_table(items) -%}
+<div class="table-responsive">
+  <table class="table">
+    <thead><tr><th>Produto</th><th>Qtd.</th><th class="text-end">Unitário</th><th class="text-end">Total</th></tr></thead>
+    <tbody>
+      {% for i in items %}
+      <tr><td>{{ i.product_name }}</td><td>{{ '%g'|format(i.qty) }}</td><td class="text-end">{{ fmt(i.unit_price_cents) }}</td><td class="text-end">{{ fmt(i.line_total_cents) }}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{%- endmacro %}
+
+{% macro totals_block(subtotal, discount, total) -%}
+<div class="receipt-totals">
+  <div><span>Subtotal</span><b>{{ fmt(subtotal) }}</b></div>
+  <div><span>Desconto</span><b>{{ fmt(discount) }}</b></div>
+  <div class="fs-5"><span>Total</span><b>{{ fmt(total) }}</b></div>
+</div>
+{%- endmacro %}
+
+{% macro document_footer(text) -%}
+<p class="small text-secondary mt-4">{{ text }}</p>
+{%- endmacro %}

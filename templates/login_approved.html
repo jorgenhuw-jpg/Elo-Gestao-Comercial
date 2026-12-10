@@ -1,0 +1,12 @@
+{% extends 'base.html' %}
+{% block title %}Login Aprovado · Plift Sys{% endblock %}
+{% block content %}
+<div class="public-shell">
+    <div class="panel mx-auto text-center" style="max-width: 400px; margin-top: 15vh;">
+        <div class="display-1 text-success mb-4">✓</div>
+        <h2>Acesso Liberado!</h2>
+        <p class="text-secondary mb-4">Você já pode voltar para a tela do seu computador. O login será concluído automaticamente em instantes.</p>
+        <a href="{{ url_for('main.dashboard') }}" class="btn btn-primary w-100">Ir para o Dashboard</a>
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,80 @@
+{% extends 'base.html' %}
+{% from '_documents.html' import store_block, party_block, items_table, totals_block, document_footer with context %}
+{% block title %}Pedido {{ order.order_code }} · Plift Sys{% endblock %}
+{% block content %}
+<div class="receipt-wrap">
+  <div class="d-flex justify-content-between align-items-start mb-4 gap-3">
+    <div>
+      <div class="eyebrow">PEDIDO · CONFERÊNCIA E ENTREGA</div>
+      <h1 class="h3">Pedido {{ order.order_code }}</h1>
+      <p class="text-secondary">{{ order.created_at }} · {{ store.name }}</p>
+      {% if order.status == 'OPEN' %}<span class="badge text-bg-warning">Aguardando pagamento</span>
+      {% elif order.status == 'CONVERTED' %}<span class="badge text-bg-success">Convertido em venda</span>
+      {% else %}<span class="badge text-bg-danger">Pedido cancelado</span>{% endif %}
+    </div>
+    <button class="btn btn-outline-primary no-print" type="button" id="printReceipt">Imprimir</button>
+  </div>
+  <section class="panel">
+    <div class="row g-3">
+      <div class="col-md-6">{{ store_block(store) }}</div>
+      <div class="col-md-6">
+        {{ party_block('Cliente', client.name if client else 'Venda balcão',
+                       client.document if client else '',
+                       client.phone if client else '',
+                       client.email if client else '',
+                       client.address if client else [],
+                       'Venda balcão') }}
+      </div>
+    </div>
+    <div class="row g-3 mt-1">
+      <div class="col-md-6">
+        {{ party_block('Endereço de entrega', '',
+                       address=client.delivery if client else [],
+                       empty_text='Sem endereço de entrega') }}
+        {% if client and client.delivery_same %}<div class="form-text">Mesmo endereço do cliente.</div>{% endif %}
+      </div>
+      <div class="col-md-6">
+        <div class="doc-party">
+          <div class="doc-party-title">Pedido</div>
+          <div>Vendedor: <strong>{{ seller or 'Não informado' }}</strong></div>
+          <div>Data: {{ order.created_at }}</div>
+          {% if order.sale_id %}<div>Venda gerada: <strong>#{{ order.sale_id }}</strong></div>{% endif %}
+          {% if order.status == 'CANCELLED' and order.cancel_note %}
+          <div>Motivo do cancelamento: <strong>{{ order.cancel_note }}</strong></div>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+    <hr>
+    {{ items_table(items) }}
+    {{ totals_block(order.subtotal_cents, order.discount_cents, order.total_cents) }}
+    {% if order.notes %}
+    <hr>
+    <h2 class="h6">Observações para separação e entrega</h2>
+    <p class="mb-0" style="white-space: pre-line">{{ order.notes }}</p>
+    {% endif %}
+    {{ document_footer('Documento de conferência, separação e entrega. Ele não movimenta estoque e não substitui documento fiscal.') }}
+  </section>
+  <div class="d-flex flex-wrap gap-2 mt-3 no-print">
+    {% if order.status == 'OPEN' %}
+    <a class="btn btn-primary" href="{{ url_for('sales.pos', order=order.id) }}">Converter em venda</a>
+    {% elif order.status == 'CONVERTED' and order.sale_id %}
+    <a class="btn btn-outline-primary" href="{{ url_for('sales.receipt', sale_id=order.sale_id) }}">Abrir comprovante da venda</a>
+    {% endif %}
+    <a class="btn btn-link" href="{{ url_for('orders.index') }}">Voltar aos pedidos</a>
+  </div>
+  {% if order.status == 'OPEN' and session.user.role in ['ADMIN', 'LOJA'] %}
+  <form method="post" action="{{ url_for('orders.cancel', order_id=order.id) }}" class="panel mt-3 no-print">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label class="form-label" for="cancelNote">Cancelar pedido</label>
+    <div class="input-group">
+      <input class="form-control" id="cancelNote" name="note" maxlength="300" required
+             placeholder="Informe o motivo do cancelamento">
+      <button class="btn btn-outline-danger" type="submit">Cancelar pedido</button>
+    </div>
+    <div class="form-text">O cancelamento não movimenta estoque.</div>
+  </form>
+  {% endif %}
+</div>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static',filename='receipt.js') }}?v={{ asset_version('receipt.js') }}" defer></script>{% endblock %}

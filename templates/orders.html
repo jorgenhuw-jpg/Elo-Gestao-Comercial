@@ -1,0 +1,60 @@
+{% extends 'base.html' %}
+{% block title %}Pedidos · Plift Sys{% endblock %}
+{% block content %}
+<div class="page-heading">
+  <div>
+    <div class="eyebrow">COMERCIAL</div>
+    <h1>Pedidos</h1>
+    <p>Pedidos impressos para conferência, separação e entrega antes do pagamento.</p>
+  </div>
+  <a class="btn btn-primary" href="{{ url_for('sales.pos') }}">Novo pedido no PDV</a>
+</div>
+<section class="panel">
+  <form class="row g-2 align-items-end mb-3" method="get">
+    <div class="col-sm-4 col-md-3">
+      <label class="form-label" for="status">Situação</label>
+      <select class="form-select" id="status" name="status">
+        <option value="" {{ 'selected' if not status else '' }}>Todos</option>
+        <option value="OPEN" {{ 'selected' if status == 'OPEN' else '' }}>Aguardando pagamento</option>
+        <option value="CONVERTED" {{ 'selected' if status == 'CONVERTED' else '' }}>Convertidos</option>
+        <option value="CANCELLED" {{ 'selected' if status == 'CANCELLED' else '' }}>Cancelados</option>
+      </select>
+    </div>
+    <div class="col-auto"><button class="btn btn-outline-primary">Filtrar</button></div>
+  </form>
+  <div class="table-responsive">
+    <table class="table align-middle">
+      <thead><tr><th>Pedido</th><th>Data</th><th>Cliente</th><th>Vendedor</th><th class="text-end">Total</th><th>Situação</th><th></th></tr></thead>
+      <tbody>
+        {% for o in orders %}
+        <tr>
+          <td><a class="fw-semibold" href="{{ url_for('orders.receipt', order_id=o.id) }}">{{ o.order_code }}</a></td>
+          <td>{{ o.created_at }}</td>
+          <td>{{ o.client_name or 'Venda balcão' }}</td>
+          <td>{{ o.seller_name or '—' }}</td>
+          <td class="text-end">{{ fmt(o.total_cents) }}</td>
+          <td>
+            {% if o.status == 'OPEN' %}<span class="badge text-bg-warning">Aguardando pagamento</span>
+            {% elif o.status == 'CONVERTED' %}<span class="badge text-bg-success">Convertido</span>
+            {% else %}<span class="badge text-bg-danger">Cancelado</span>{% endif %}
+          </td>
+          <td class="text-end">
+            <div class="d-flex justify-content-end gap-2 flex-wrap">
+              <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('orders.receipt', order_id=o.id) }}">Abrir</a>
+              <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('orders.receipt', order_id=o.id, print=1) }}">Reimprimir</a>
+              {% if o.status == 'OPEN' %}
+              <a class="btn btn-sm btn-outline-primary" href="{{ url_for('sales.pos', order=o.id) }}">Converter</a>
+              {% elif o.status == 'CONVERTED' and o.sale_id %}
+              <a class="btn btn-sm btn-outline-primary" href="{{ url_for('sales.receipt', sale_id=o.sale_id) }}">Venda</a>
+              {% endif %}
+            </div>
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="7" class="text-center text-secondary py-5">Nenhum pedido encontrado.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

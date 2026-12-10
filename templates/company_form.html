@@ -1,0 +1,56 @@
+{% extends 'base.html' %}
+{% block title %}Nova empresa · Plift Sys{% endblock %}
+{% block content %}
+<div class="page-heading">
+    <div>
+        <div class="eyebrow">ADMINISTRAÇÃO</div>
+        <h1>Nova empresa</h1>
+        <p>Será criada uma base de dados isolada.</p>
+    </div>
+</div>
+<form method="post" class="panel form-panel">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="row g-3">
+        <div class="col-md-8">
+            <label class="form-label">Nome da loja *</label>
+            <input class="form-control" name="name" required maxlength="150">
+        </div>
+        <div class="col-md-4">
+            <label class="form-label">CNPJ ou CPF</label>
+            <input class="form-control" name="document" maxlength="20"
+                   inputmode="numeric" data-mask="document" autocomplete="off">
+        </div>
+        <div class="col-md-5">
+            <label class="form-label">Limite anual de faturamento (R$)</label>
+            <input class="form-control" name="annual_limit" value="81000" inputmode="decimal">
+            <div class="form-text">Valor inicial R$ 81.000,00. Ajuste conforme o enquadramento vigente.</div>
+        </div>
+        <div class="col-12">
+            <hr>
+            <h2 class="h5">Acesso da loja</h2>
+            <p class="text-secondary small">
+                Opcional. Pode criar o usuário depois na tela Usuários. O responsável cadastrado aqui nasce
+                com o perfil <strong>Admin Loja</strong> e poderá alterar o perfil dos usuários e o limite
+                anual apenas desta empresa.
+            </p>
+        </div>
+        <div class="col-md-4">
+            <label class="form-label">Nome do responsável</label>
+            <input class="form-control" name="owner_name">
+        </div>
+        <div class="col-md-4">
+            <label class="form-label">E-mail</label>
+            <input class="form-control" type="email" name="owner_email">
+        </div>
+        <div class="col-md-4">
+            <label class="form-label">Senha inicial</label>
+            <input class="form-control" type="password" name="owner_password" minlength="12" autocomplete="new-password">
+            <div class="form-text">Mínimo de 12 caracteres.</div>
+        </div>
+    </div>
+    <div class="d-flex justify-content-end gap-2 mt-4">
+        <a class="btn btn-outline-secondary" href="{{ url_for('admin.companies') }}">Voltar</a>
+        <button class="btn btn-primary">Criar empresa</button>
+    </div>
+</form>
+{% endblock %}

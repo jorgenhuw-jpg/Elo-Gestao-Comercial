@@ -1,0 +1,24 @@
+{% extends 'base.html' %}
+{% block title %}Aprovar Login · Plift Sys{% endblock %}
+{% block content %}
+<div class="public-shell">
+    <div class="panel mx-auto" style="max-width: 400px; margin-top: 10vh;">
+        <div class="panel-head text-center">
+            <div class="brand-large mb-3">Plift Sys</div>
+            <h2>Aprovar Login?</h2>
+            <p class="text-secondary">Uma tentativa de login foi detectada para a conta:</p>
+            <div class="badge bg-light text-dark p-2 fs-6 mb-4">{{ email }}</div>
+        </div>
+        
+        <form method="post">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button class="btn btn-primary btn-lg w-100 mb-3">Sim, Aprovar Acesso</button>
+            <a href="{{ url_for('main.dashboard') }}" class="btn btn-outline-secondary w-100">Não, Cancelar</a>
+        </form>
+        
+        <div class="mt-4 small text-center text-muted">
+            Certifique-se de que é você quem está tentando logar no computador.
+        </div>
+    </div>
+</div>
+{% endblock %}

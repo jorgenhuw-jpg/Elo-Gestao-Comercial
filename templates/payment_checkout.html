@@ -1,0 +1,31 @@
+{% extends 'base.html' %}
+{% block title %}Pagamento {{ payment.external_reference[:8] }} · Plift Sys{% endblock %}
+{% block content %}
+<div class="page-heading">
+  <div><div class="eyebrow">PAGAMENTO ONLINE</div><h1>Checkout da venda</h1><p>Referência {{ payment.external_reference[:12] }}</p></div>
+  <span class="badge {% if payment.status == 'APPROVED' %}text-bg-success{% elif payment.status in ['REJECTED','CANCELLED','EXPIRED','ERROR'] %}text-bg-danger{% else %}text-bg-warning{% endif %} fs-6">{{ {'PENDING':'Aguardando pagamento','APPROVED':'Aprovado','REJECTED':'Recusado','CANCELLED':'Cancelado','EXPIRED':'Expirado','ERROR':'Falha'}[payment.status] }}</span>
+</div>
+<section class="panel">
+  <dl class="row mb-0">
+    <dt class="col-sm-4">Provedor</dt><dd class="col-sm-8">{{ payment.provider.replace('_', ' ') }}</dd>
+    <dt class="col-sm-4">Meio</dt><dd class="col-sm-8">{{ 'Pix' if payment.method == 'PIX' else 'Cartão de crédito à vista' }}</dd>
+    <dt class="col-sm-4">Valor</dt><dd class="col-sm-8">{{ fmt(payment.amount_cents) }}</dd>
+    {% if payment.expires_at %}<dt class="col-sm-4">Reserva válida até</dt><dd class="col-sm-8">{{ payment.expires_at }} UTC</dd>{% endif %}
+    {% if payment.sale_id %}<dt class="col-sm-4">Venda</dt><dd class="col-sm-8"><a href="{{ url_for('sales.receipt', sale_id=payment.sale_id) }}">Abrir comprovante</a></dd>{% endif %}
+  </dl>
+  {% if payment.status == 'EXPIRED' %}
+  <div class="alert alert-warning mt-4 mb-0">A reserva deste pagamento expirou e o estoque foi liberado. Se o cliente ainda quiser pagar, inicie um novo checkout.</div>
+  {% elif payment.status == 'ERROR' %}
+  <div class="alert alert-danger mt-4 mb-0">Este pagamento precisa de conciliação manual. Confira o provedor antes de registrar a venda.</div>
+  {% endif %}
+  {% if payment.status == 'PENDING' %}
+  <div class="d-flex flex-wrap gap-2 mt-4">
+    <a class="btn btn-primary" href="{{ payment.checkout_url }}" target="_blank" rel="noopener noreferrer">Abrir checkout</a>
+    <form method="post" action="{{ url_for('payments.refresh_checkout', checkout_id=payment.id) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button class="btn btn-outline-secondary" type="submit">Consultar status</button>
+    </form>
+  </div>
+  {% endif %}
+</section>
+{% endblock %}

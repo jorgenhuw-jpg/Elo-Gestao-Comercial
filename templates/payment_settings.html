@@ -1,0 +1,42 @@
+{% extends 'base.html' %}
+{% block title %}Pagamentos · Plift Sys{% endblock %}
+{% block content %}
+<div class="page-heading">
+  <div><div class="eyebrow">INTEGRAÇÕES</div><h1>Gateways de pagamento</h1><p>Credenciais independentes para esta empresa.</p></div>
+  <a class="btn btn-outline-secondary" href="{{ url_for('payments.pending') }}">Pagamentos pendentes</a>
+</div>
+{% if not encryption_ready %}<div class="alert alert-warning" role="alert">Defina PAYMENT_ENCRYPTION_KEY no ambiente do servidor antes de cadastrar credenciais.</div>{% endif %}
+<div class="panel">
+  {% for provider, details in providers.items() %}
+  {% set state = configured.get(provider, {}) %}
+  <form method="post" class="py-3 {% if not loop.first %}border-top{% endif %}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="provider" value="{{ provider }}">
+    <div class="d-flex justify-content-between align-items-center gap-3 mb-3">
+      <h2 class="h5 mb-0">{{ details.label }}</h2>
+      <label class="form-check form-switch mb-0">
+        <input class="form-check-input" type="checkbox" name="enabled" value="1" {% if state.get('enabled') %}checked{% endif %} {% if not encryption_ready %}disabled{% endif %}>
+        <span class="form-check-label">Ativo</span>
+      </label>
+    </div>
+    <div class="row g-3">
+      {% for field in details.fields %}
+        {% if field == 'environment' %}
+        <div class="col-md-6"><label class="form-label" for="{{ provider }}-{{ field }}">Ambiente</label>
+          <select class="form-select" id="{{ provider }}-{{ field }}" name="{{ field }}">
+            <option value="sandbox" {% if state.get('environment') == 'sandbox' %}selected{% endif %}>Sandbox</option>
+            <option value="production" {% if state.get('environment', 'production') == 'production' %}selected{% endif %}>Produção</option>
+          </select>
+        </div>
+        {% else %}
+        <div class="col-md-6"><label class="form-label" for="{{ provider }}-{{ field }}">{{ field.replace('_', ' ')|title }}</label>
+          <input class="form-control" id="{{ provider }}-{{ field }}" name="{{ field }}" type="password" autocomplete="new-password" maxlength="500" placeholder="{{ 'Configurada; deixe em branco para manter' if state else 'Informe a credencial' }}" {% if not state %}required{% endif %} {% if not encryption_ready %}disabled{% endif %}>
+        </div>
+        {% endif %}
+      {% endfor %}
+    </div>
+    <div class="d-flex justify-content-end mt-3"><button class="btn btn-primary" type="submit" {% if not encryption_ready %}disabled{% endif %}>Salvar {{ details.label }}</button></div>
+  </form>
+  {% endfor %}
+</div>
+{% endblock %}

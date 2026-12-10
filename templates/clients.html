@@ -1,0 +1,266 @@
+{% extends 'base.html' %}
+{% block title %}Clientes · Plift Sys{% endblock %}
+{% block content %}
+{% set c = editing or {} %}
+{% set person_type = c.person_type or 'PF' %}
+{% set is_pj = person_type == 'PJ' %}
+{% set delivery_same = (c.delivery_same|int != 0) if editing else True %}
+{% set can_deactivate = session.user.role in ['ADMIN', 'LOJA', 'ADMIN_LOJA'] %}
+<div class="page-heading">
+	<div>
+		<div class="eyebrow">CARTEIRA COMERCIAL</div>
+		<h1>Clientes</h1>
+		<p>Cadastre identificação, contatos, endereço e endereço de entrega.</p>
+	</div>
+	<button class="btn btn-primary" data-bs-toggle="collapse" data-bs-target="#clientForm">{{ 'Editar cliente' if editing else 'Novo cliente' }}</button>
+</div>
+
+<div class="collapse mb-3 {% if editing %}show{% endif %}" id="clientForm">
+	<form method="post" action="{{ url_for('catalog.client_save') }}" class="panel form-panel" data-client-form>
+		<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+		<input type="hidden" name="id" value="{{ c.id if editing else '' }}">
+
+		<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+			<h2 class="h5 mb-0">Identificação e contato</h2>
+			<span class="text-secondary small">Campos com * são obrigatórios.</span>
+		</div>
+		<div class="row g-3">
+			<div class="col-md-3">
+				<label class="form-label" for="person_type">Tipo de pessoa *</label>
+				<select class="form-select" name="person_type" id="person_type" required>
+					<option value="PF" {{ 'selected' if not is_pj else '' }}>Pessoa física (CPF)</option>
+					<option value="PJ" {{ 'selected' if is_pj else '' }}>Pessoa jurídica (CNPJ)</option>
+				</select>
+			</div>
+			<div class="col-md-5">
+				<label class="form-label" for="document" id="documentLabel">{{ 'CNPJ *' if is_pj else 'CPF *' }}</label>
+				<input class="form-control" name="document" id="document" value="{{ format_document(c.document or '') }}" required inputmode="numeric" maxlength="{{ 18 if is_pj else 14 }}" autocomplete="off">
+			</div>
+			<div class="col-md-4">
+				<label class="form-label" for="phone">Telefone</label>
+				<input class="form-control" name="phone" id="phone" value="{{ format_phone(c.phone or '') }}" inputmode="tel" maxlength="16" autocomplete="tel">
+			</div>
+			<div class="col-md-7">
+				<label class="form-label" for="name" id="nameLabel">{{ 'Razão social *' if is_pj else 'Nome completo *' }}</label>
+				<input class="form-control" name="name" id="name" value="{{ c.name or '' }}" required maxlength="160" autocomplete="name">
+			</div>
+			<div class="col-md-5" id="tradeNameField" {% if not is_pj %}hidden{% endif %}>
+				<label class="form-label" for="trade_name">Nome fantasia</label>
+				<input class="form-control" name="trade_name" id="trade_name" value="{{ c.trade_name or '' }}" maxlength="120">
+			</div>
+			<div class="col-md-6">
+				<label class="form-label" for="email">E-mail</label>
+				<input class="form-control" type="email" name="email" id="email" value="{{ c.email or '' }}" maxlength="150" autocomplete="email">
+			</div>
+			<div class="col-md-6 d-flex align-items-end">
+				<div class="form-check mb-2">
+					<input class="form-check-input" type="checkbox" name="marketing_consent" value="1" id="marketing_consent" {% if editing and c.marketing_consent|int %}checked{% endif %}>
+					<label class="form-check-label" for="marketing_consent">Cliente autoriza contato e comunicações de marketing</label>
+				</div>
+			</div>
+		</div>
+
+		<hr class="my-4">
+		<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+			<h2 class="h5 mb-0">Endereço do cliente</h2>
+			<span class="text-secondary small">Informe o CEP para preencher logradouro, bairro, cidade e UF. Todos os campos continuam editáveis.</span>
+		</div>
+		<div class="row g-3">
+			<div class="col-md-3">
+				<label class="form-label" for="zip">CEP *</label>
+				<div class="input-group">
+					<input class="form-control" name="zip" id="zip" value="{{ format_zip(c.zip or '') }}" required inputmode="numeric" maxlength="9" autocomplete="postal-code">
+					<button class="btn btn-outline-secondary" type="button" data-cep-lookup data-zip="zip" data-status="zipStatus" data-prefix="">Buscar</button>
+				</div>
+				<div class="form-text" id="zipStatus" role="status" aria-live="polite"></div>
+			</div>
+			<div class="col-md-6">
+				<label class="form-label" for="street">Logradouro *</label>
+				<input class="form-control" name="street" id="street" value="{{ c.street or '' }}" required maxlength="160" autocomplete="address-line1">
+			</div>
+			<div class="col-md-3">
+				<label class="form-label" for="number">Número *</label>
+				<input class="form-control" name="number" id="number" value="{{ c.number or '' }}" required maxlength="20" autocomplete="address-line2">
+			</div>
+			<div class="col-md-3">
+				<label class="form-label" for="complement">Complemento</label>
+				<input class="form-control" name="complement" id="complement" value="{{ c.complement or '' }}" maxlength="80" autocomplete="address-line3">
+			</div>
+			<div class="col-md-4">
+				<label class="form-label" for="district">Bairro *</label>
+				<input class="form-control" name="district" id="district" value="{{ c.district or '' }}" required maxlength="80">
+			</div>
+			<div class="col-md-3">
+				<label class="form-label" for="city">Cidade *</label>
+				<input class="form-control" name="city" id="city" value="{{ c.city or '' }}" required maxlength="100" autocomplete="address-level2">
+			</div>
+			<div class="col-md-2">
+				<label class="form-label" for="state">UF *</label>
+				<select class="form-select" name="state" id="state" required autocomplete="address-level1">
+					<option value="">—</option>
+					{% for uf in ['AC','AL','AP','AM','BA','CE','DF','ES','GO','MA','MT','MS','MG','PA','PB','PR','PE','PI','RJ','RN','RS','RO','RR','SC','SP','SE','TO'] %}
+					<option value="{{ uf }}" {{ 'selected' if c.state == uf else '' }}>{{ uf }}</option>
+					{% endfor %}
+				</select>
+			</div>
+		</div>
+
+		<hr class="my-4">
+		<div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+			<div>
+				<h2 class="h5 mb-1">Endereço de entrega</h2>
+				<p class="text-secondary small mb-0">Disponível para pessoa física e jurídica. Se for o mesmo endereço, não é preciso repetir.</p>
+			</div>
+			<div class="form-check mb-0">
+				<input class="form-check-input" type="checkbox" name="delivery_same" value="1" id="delivery_same" {% if delivery_same %}checked{% endif %}>
+				<label class="form-check-label" for="delivery_same">Mesmo endereço do cliente</label>
+			</div>
+		</div>
+		<div id="deliveryFields" class="row g-3 mt-1" {% if delivery_same %}hidden{% endif %}>
+			<div class="col-md-3">
+				<label class="form-label" for="delivery_zip">CEP *</label>
+				<div class="input-group">
+					<input class="form-control" name="delivery_zip" id="delivery_zip" value="{{ format_zip(c.delivery_zip or '') }}" inputmode="numeric" maxlength="9" autocomplete="postal-code" data-required="true">
+					<button class="btn btn-outline-secondary" type="button" data-cep-lookup data-zip="delivery_zip" data-status="deliveryZipStatus" data-prefix="delivery_">Buscar</button>
+				</div>
+				<div class="form-text" id="deliveryZipStatus" role="status" aria-live="polite"></div>
+			</div>
+			<div class="col-md-6">
+				<label class="form-label" for="delivery_street">Logradouro *</label>
+				<input class="form-control" name="delivery_street" id="delivery_street" value="{{ c.delivery_street or '' }}" maxlength="160" data-required="true">
+			</div>
+			<div class="col-md-3">
+				<label class="form-label" for="delivery_number">Número *</label>
+				<input class="form-control" name="delivery_number" id="delivery_number" value="{{ c.delivery_number or '' }}" maxlength="20" data-required="true">
+			</div>
+			<div class="col-md-3">
+				<label class="form-label" for="delivery_complement">Complemento</label>
+				<input class="form-control" name="delivery_complement" id="delivery_complement" value="{{ c.delivery_complement or '' }}" maxlength="80">
+			</div>
+			<div class="col-md-4">
+				<label class="form-label" for="delivery_district">Bairro *</label>
+				<input class="form-control" name="delivery_district" id="delivery_district" value="{{ c.delivery_district or '' }}" maxlength="80" data-required="true">
+			</div>
+			<div class="col-md-3">
+				<label class="form-label" for="delivery_city">Cidade *</label>
+				<input class="form-control" name="delivery_city" id="delivery_city" value="{{ c.delivery_city or '' }}" maxlength="100" data-required="true">
+			</div>
+			<div class="col-md-2">
+				<label class="form-label" for="delivery_state">UF *</label>
+				<select class="form-select" name="delivery_state" id="delivery_state" data-required="true">
+					<option value="">—</option>
+					{% for uf in ['AC','AL','AP','AM','BA','CE','DF','ES','GO','MA','MT','MS','MG','PA','PB','PR','PE','PI','RJ','RN','RS','RO','RR','SC','SP','SE','TO'] %}
+					<option value="{{ uf }}" {{ 'selected' if c.delivery_state == uf else '' }}>{{ uf }}</option>
+					{% endfor %}
+				</select>
+			</div>
+		</div>
+
+		<hr class="my-4">
+		<div class="row g-3">
+			<div class="col-12">
+				<label class="form-label" for="notes">Observações</label>
+				<textarea class="form-control" name="notes" id="notes" rows="3" maxlength="1000" placeholder="Preferências de atendimento, referências de entrega, condições comerciais…">{{ c.notes or '' }}</textarea>
+			</div>
+		</div>
+
+		<div class="d-flex gap-2 mt-3">
+			<button class="btn btn-primary">Salvar cliente</button>
+			{% if editing %}<a class="btn btn-outline-secondary" href="{{ url_for('catalog.clients') }}">Cancelar</a>{% endif %}
+		</div>
+	</form>
+</div>
+
+<section class="panel">
+	<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+		<div>
+			<h2 class="h5 mb-1">Clientes cadastrados</h2>
+			<p class="text-secondary small mb-0">Busque por nome, nome fantasia, CPF/CNPJ, telefone, e-mail, cidade ou CEP.</p>
+		</div>
+		<form method="get" class="d-flex gap-2" role="search">
+			<label class="visually-hidden" for="q">Buscar clientes</label>
+			<input class="form-control" id="q" name="q" value="{{ q }}" maxlength="100" placeholder="Buscar cliente">
+			<button class="btn btn-outline-primary" type="submit">Buscar</button>
+			{% if q %}<a class="btn btn-outline-secondary" href="{{ url_for('catalog.clients') }}">Limpar</a>{% endif %}
+		</form>
+	</div>
+	{% if items %}
+	<div class="table-responsive">
+		<table class="table align-middle">
+			<thead>
+				<tr><th>Cliente</th><th>CPF/CNPJ</th><th>Contato</th><th>Endereço</th><th>Entrega</th><th></th></tr>
+			</thead>
+			<tbody>
+				{% for item in items %}
+				<tr>
+					<td>
+						<div class="fw-semibold">{{ item.name }}</div>
+						{% if item.trade_name %}<div class="text-secondary small">{{ item.trade_name }}</div>{% endif %}
+						<span class="badge text-bg-light">{{ 'PJ' if item.person_type == 'PJ' else 'PF' }}</span>
+					</td>
+					<td>{{ format_document(item.document) or '—' }}</td>
+					<td>
+						<div>{{ format_phone(item.phone) or '—' }}</div>
+						{% if item.email %}<div class="text-secondary small">{{ item.email }}</div>{% endif %}
+					</td>
+					<td>
+						<div>{{ item.city }}/{{ item.state }}</div>
+						<div class="text-secondary small">{{ format_zip(item.zip) }}</div>
+					</td>
+					<td>
+						{% if item.delivery_same %}
+						<span class="text-secondary">Mesmo endereço</span>
+						{% else %}
+						<div>{{ item.delivery_city }}/{{ item.delivery_state }}</div>
+						<div class="text-secondary small">{{ format_zip(item.delivery_zip) }}</div>
+						{% endif %}
+					</td>
+					<td>
+						<div class="d-flex gap-2">
+							<a class="btn btn-sm btn-outline-primary" href="{{ url_for('catalog.clients', edit=item.id, q=q) }}">Editar</a>
+							{% if can_deactivate %}
+							<form method="post" action="{{ url_for('catalog.client_deactivate', cid=item.id) }}">
+								<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+								<button class="btn btn-sm btn-outline-secondary">Desativar</button>
+							</form>
+							{% endif %}
+						</div>
+					</td>
+				</tr>
+				{% endfor %}
+			</tbody>
+		</table>
+	</div>
+	{% else %}
+	<p class="text-secondary mb-0">{% if q %}Nenhum cliente encontrado para “{{ q }}”.{% else %}Nenhum cliente cadastrado. Adicione o primeiro acima.{% endif %}</p>
+	{% endif %}
+</section>
+
+{% if can_deactivate and inactive_items %}
+<section class="panel mt-3">
+	<h2 class="h5 mb-3">Clientes inativos</h2>
+	<div class="table-responsive">
+		<table class="table align-middle">
+			<thead><tr><th>Cliente</th><th>CPF/CNPJ</th><th>Contato</th><th>Cidade</th><th></th></tr></thead>
+			<tbody>
+				{% for item in inactive_items %}
+				<tr>
+					<td class="fw-semibold">{{ item.name }}</td>
+					<td>{{ format_document(item.document) or '—' }}</td>
+					<td>{{ format_phone(item.phone) or '—' }}</td>
+					<td>{{ item.city }}/{{ item.state }}</td>
+					<td>
+						<form method="post" action="{{ url_for('catalog.client_activate', cid=item.id) }}">
+							<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+							<button class="btn btn-sm btn-outline-primary">Reativar</button>
+						</form>
+					</td>
+				</tr>
+				{% endfor %}
+			</tbody>
+		</table>
+	</div>
+</section>
+{% endif %}
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='clients.js') }}" defer></script>{% endblock %}

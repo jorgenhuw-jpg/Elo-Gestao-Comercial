@@ -1,0 +1,113 @@
+{% extends 'base.html' %}
+{% block title %}Vendas · Plift Sys{% endblock %}
+{% block content %}
+{% set prefill = order or draft %}
+<div class="page-heading">
+  <div>
+    <div class="eyebrow">PONTO DE VENDA</div>
+    <h1>Nova venda</h1>
+    <p>Adicione produtos, confira os pagamentos e finalize a venda.</p>
+  </div>
+  {% if current %}<span class="badge rounded-pill text-bg-success fs-6">Caixa aberto</span>
+  {% else %}<span class="badge rounded-pill text-bg-warning fs-6">Caixa fechado</span>{% endif %}
+</div>
+{% if order %}
+<div class="alert alert-info d-flex justify-content-between align-items-center gap-3 flex-wrap">
+  <div>
+    <strong>Pedido {{ order.order_code }}</strong> carregado.
+    Confira os itens e finalize a venda quando o pagamento for confirmado.
+  </div>
+  <a class="btn btn-sm btn-outline-primary no-print" target="_blank" rel="noopener"
+     href="{{ url_for('orders.receipt', order_id=order.id, print=1) }}">Reimprimir pedido</a>
+</div>
+{% endif %}
+<div class="row g-3 pos-layout">
+  <div class="col-12 col-xxl-7">
+    <section class="panel">
+      <div class="row g-2">
+        <div class="col-md-8">
+          <label for="product" class="form-label">Produto</label>
+          <select id="product" class="form-select">
+            <option value="">Escolha pelo nome ou SKU</option>
+            {% for p in products %}<option value="{{ p.id }}" data-name="{{ p.name }}" data-stock="{{ p.stock }}">{{ p.name }}{% if p.sku %} · {{ p.sku }}{% endif %} · estoque {{ p.stock|int }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="col-md-4 d-flex align-items-end">
+          <button type="button" id="add" class="btn btn-outline-primary w-100">Adicionar produto</button>
+        </div>
+      </div>
+      <div class="table-responsive mt-3">
+        <table class="table table-dark align-middle">
+          <thead>
+            <tr>
+              <th>Produto</th>
+              <th class="pos-qty-col">Quantidade</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody id="basket">
+            <tr><td colspan="3" class="text-secondary text-center py-4">A venda ainda não tem itens.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+  <div class="col-12 col-xxl-5">
+    <form method="post" action="{{ url_for('sales.complete') }}" class="panel" id="saleForm">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="items" id="items">
+      <input type="hidden" name="order_id" id="order_id" value="{{ order.id if order else '' }}">
+      <input type="hidden" name="order_items_json" id="orderItemsJson"
+             value='{{ prefill["items"]|tojson if prefill else "" }}'>
+      <h2 class="h5">Pagamento</h2>
+      <label class="form-label mt-2" for="client_id">Cliente (opcional)</label>
+      <select class="form-select" name="client_id" id="client_id">
+        <option value="">Venda balcão</option>
+        {% for c in clients %}<option value="{{ c.id }}" {{ 'selected' if prefill and prefill.client_id == c.id else '' }}>{{ c.name }}{% if c.document %} · {{ c.document }}{% endif %}</option>{% endfor %}
+      </select>
+      <label class="form-label mt-3" for="notes">Observações do pedido</label>
+      <textarea class="form-control" name="notes" id="notes" rows="2" maxlength="500"
+                placeholder="Separação, entrega ou conferência do cliente">{{ prefill.notes if prefill else '' }}</textarea>
+      <label class="form-label mt-3" for="discount">Desconto total (R$)</label>
+      <input class="form-control" name="discount" id="discount"
+             value="{{ prefill.discount_input if prefill else '0' }}" inputmode="decimal">
+      <div class="total-box mt-3">
+        <div><span>Subtotal</span><b id="subtotal">—</b></div>
+        <div><span>Total</span><strong id="total">—</strong></div>
+        <small id="previewError" class="text-danger"></small>
+      </div>
+      <div class="d-flex justify-content-between align-items-center mt-4">
+        <h3 class="h6 mb-0">Formas de pagamento</h3>
+        <button type="button" class="btn btn-sm btn-link" id="addPayment">Dividir pagamento</button>
+      </div>
+      <div id="payments" class="mt-2">
+        <div class="row g-2 mb-2 payment-row">
+          <div class="col-6">
+            <select class="form-select" name="method[]">
+              <option value="DINHEIRO">Dinheiro</option>
+              <option value="PIX">Pix</option>
+              <option value="DEBITO">Cartão débito</option>
+              <option value="CREDITO">Cartão crédito</option>
+            </select>
+          </div>
+          <div class="col-6">
+            <input class="form-control pay-amount" name="amount[]" inputmode="decimal" placeholder="Valor recebido" required>
+          </div>
+        </div>
+      </div>
+      <button class="btn btn-primary btn-lg w-100 mt-3" type="submit" id="completeSale"
+              {% if not current %}disabled{% endif %}>Finalizar venda</button>
+      {% if not current %}<div class="form-text mt-2">Peça ao responsável para abrir o caixa antes de finalizar a venda.</div>{% endif %}
+      {% if not order %}
+      <button class="btn btn-outline-primary w-100 mt-2" type="submit" id="saveOrder"
+              formaction="{{ url_for('orders.new') }}" formmethod="post" formnovalidate>Gerar pedido e imprimir</button>
+      <div class="form-text mt-2">
+        O pedido é impresso antes do pagamento para separar a mercadoria, entregar ou o cliente conferir.
+        Ele não movimenta o estoque.
+      </div>
+      {% endif %}
+    </form>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static',filename='pos.js') }}?v={{ asset_version('pos.js') }}" defer></script>{% endblock %}

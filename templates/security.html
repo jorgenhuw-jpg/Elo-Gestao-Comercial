@@ -1,0 +1,147 @@
+{% extends 'base.html' %}
+{% block title %}Segurança · Plift Sys{% endblock %}
+{% block content %}
+<div class="page-heading">
+  <div>
+    <div class="eyebrow">SEGURANÇA DA CONTA</div>
+    <h1>Verificação em duas etapas</h1>
+    <p>Proteja o acesso com um código temporário gerado no seu aplicativo autenticador.</p>
+  </div>
+  <span class="badge rounded-pill text-bg-{{ 'success' if state.enabled else 'secondary' }} fs-6">{{ 'Ativada' if state.enabled else 'Desativada' }}</span>
+</div>
+
+{% if new_recovery_codes %}
+<section class="panel border border-warning">
+  <div class="panel-head">
+    <div>
+      <h2>Códigos de recuperação</h2>
+      <p>Guarde estes códigos agora. Cada um pode ser usado uma única vez e não serão exibidos novamente.</p>
+    </div>
+  </div>
+  <div class="row row-cols-2 row-cols-md-5 g-2 font-monospace small">
+    {% for code in new_recovery_codes %}
+    <div class="col"><span class="d-block border rounded recovery-code px-2 py-1 text-center">{{ code }}</span></div>
+    {% endfor %}
+  </div>
+  <p class="small text-secondary mb-0 mt-3">Imprima ou guarde em um gerenciador de senhas. Se perder o aplicativo autenticador e os códigos, será necessário redefinir o acesso pelo administrador do sistema.</p>
+</section>
+{% endif %}
+
+<div class="row g-3">
+  <div class="col-lg-7">
+    <section class="panel">
+      <div class="panel-head">
+        <div>
+          <h2>{{ 'Reconfigurar' if state.enabled else 'Ativar' }} verificação em duas etapas</h2>
+          <p>Compatível com Google Authenticator, Authy, 1Password e Microsoft Authenticator.</p>
+        </div>
+      </div>
+      {% if not state.enabled %}
+        {% if pending %}
+        <ol class="small">
+          <li>Abra o <strong>Microsoft Authenticator</strong> e escolha a opção de adicionar conta.</li>
+          <li>Escaneie o QR Code abaixo — ou, se preferir, digite o segredo manualmente.</li>
+          <li>Informe o código de 6 dígitos gerado para confirmar.</li>
+        </ol>
+        <div class="text-center my-3">
+          <div class="d-inline-block bg-white border rounded p-2 qr-box">{{ qr_svg|safe }}</div>
+          <p class="small text-secondary mt-2 mb-0">Aponte a câmera do aplicativo para o código acima.</p>
+        </div>
+        <div class="metric mb-3">
+          <span>Segredo (chave manual)</span>
+          <strong class="text-break">{{ pending }}</strong>
+        </div>
+        <div class="metric mb-3">
+          <span>Endereço de configuração</span>
+          <small class="text-break">{{ provisioning }}</small>
+        </div>
+        <form method="post">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="action" value="confirm">
+          <label class="form-label">Código de 6 dígitos</label>
+          <input class="form-control mb-3" name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required>
+          <button class="btn btn-primary w-100">Confirmar e ativar</button>
+        </form>
+        {% else %}
+        <form method="post">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="action" value="start">
+          <button class="btn btn-primary">Começar o cadastro</button>
+        </form>
+        {% endif %}
+      {% else %}
+      <form method="post">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="action" value="disable">
+        <label class="form-label">Código atual de 6 dígitos</label>
+        <input class="form-control mb-3" name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required>
+        <button class="btn btn-outline-danger">Desativar verificação</button>
+      </form>
+      {% endif %}
+    </section>
+  </div>
+
+  <div class="col-lg-5">
+    <section class="panel">
+      <div class="panel-head">
+        <div>
+          <h2>Códigos de recuperação</h2>
+          <p>Use um código se perder o acesso ao aplicativo autenticador.</p>
+        </div>
+      </div>
+      <p class="small text-secondary">Códigos disponíveis: <strong>{{ recovery_remaining }}</strong> de 10.</p>
+      {% if state.enabled %}
+      <form method="post">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="action" value="regenerate_recovery">
+        <label class="form-label">Código atual de 6 dígitos</label>
+        <input class="form-control mb-3" name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required>
+        <button class="btn btn-outline-primary">Gerar novos códigos</button>
+      </form>
+      <p class="small text-secondary mb-0 mt-3">Gerar novos códigos invalida todos os anteriores.</p>
+      {% else %}
+      <p class="small text-secondary mb-0">Ative a verificação em duas etapas para receber códigos de recuperação.</p>
+      {% endif %}
+    </section>
+  </div>
+</div>
+
+<div class="row g-3 mt-1">
+  <div class="col-lg-7">
+    <section class="panel">
+      <div class="panel-head">
+        <div>
+          <h2>Trocar senha</h2>
+          <p>Use uma senha exclusiva com pelo menos 12 caracteres.</p>
+        </div>
+      </div>
+      <form method="post">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="action" value="change_password">
+        <label class="form-label">Senha atual</label>
+        <input class="form-control mb-3" type="password" name="current_password" autocomplete="current-password" required>
+        <label class="form-label">Nova senha</label>
+        <input class="form-control mb-3" type="password" name="new_password" minlength="12" autocomplete="new-password" required>
+        <label class="form-label">Confirme a nova senha</label>
+        <input class="form-control mb-3" type="password" name="confirm_password" minlength="12" autocomplete="new-password" required>
+        <button class="btn btn-primary">Alterar senha</button>
+      </form>
+    </section>
+  </div>
+  <div class="col-lg-5">
+    <section class="panel">
+      <div class="panel-head">
+        <div>
+          <h2>Boas práticas</h2>
+        </div>
+      </div>
+      <ul class="small mb-0">
+        <li>Guarde o segredo em local seguro.</li>
+        <li>O código muda a cada 30 segundos.</li>
+        <li>Cada pessoa deve cadastrar o próprio aparelho.</li>
+        <li>Guarde os códigos de recuperação separados do aparelho.</li>
+      </ul>
+    </section>
+  </div>
+</div>
+{% endblock %}

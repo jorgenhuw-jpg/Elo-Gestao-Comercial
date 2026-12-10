@@ -1,0 +1,77 @@
+{% extends 'base.html' %}
+{% from '_documents.html' import store_block, party_block, items_table, totals_block, document_footer with context %}
+{% block title %}Comprovante {{ sale.receipt_code }} · Plift Sys{% endblock %}
+{% block content %}
+<div class="receipt-wrap">
+  <div class="d-flex justify-content-between align-items-start mb-4 gap-3">
+    <div>
+      <div class="eyebrow">COMPROVANTE NÃO FISCAL</div>
+      <h1 class="h3">Venda {{ sale.receipt_code }}</h1>
+      <p class="text-secondary">{{ sale.created_at }} · {{ store.name }}</p>
+      {% if sale.status == 'CANCELLED' %}<span class="badge text-bg-danger">Venda cancelada</span>{% endif %}
+    </div>
+    <button class="btn btn-outline-primary no-print" type="button" id="printReceipt">Imprimir</button>
+  </div>
+  <section class="panel">
+    <div class="row g-3">
+      <div class="col-md-6">{{ store_block(store) }}</div>
+      <div class="col-md-6">
+        {{ party_block('Cliente', client.name if client else 'Venda balcão',
+                       client.document if client else '',
+                       client.phone if client else '',
+                       client.email if client else '',
+                       client.address if client else [],
+                       'Venda balcão') }}
+      </div>
+    </div>
+    {% if client %}
+    <div class="row g-3 mt-1">
+      <div class="col-md-6">
+        {{ party_block('Endereço de entrega', '',
+                       address=client.delivery,
+                       empty_text='Mesmo endereço do cliente') }}
+        {% if client.delivery_same %}<div class="form-text">Mesmo endereço do cliente.</div>{% endif %}
+      </div>
+      <div class="col-md-6">
+        <div class="doc-party">
+          <div class="doc-party-title">Venda</div>
+          <div>Vendedor: <strong>{{ seller or 'Não informado' }}</strong></div>
+          <div>Data: {{ sale.created_at }}</div>
+          {% if origin %}<div>Pedido de origem: <strong>{{ origin.order_code }}</strong></div>{% endif %}
+        </div>
+      </div>
+    </div>
+    {% else %}
+    <div class="row g-3 mt-1">
+      <div class="col-md-6">
+        {{ party_block('Endereço de entrega', '', empty_text='Venda balcão sem endereço de entrega') }}
+      </div>
+      <div class="col-md-6">
+        <div class="doc-party">
+          <div class="doc-party-title">Venda</div>
+          <div>Vendedor: <strong>{{ seller or 'Não informado' }}</strong></div>
+          <div>Data: {{ sale.created_at }}</div>
+          {% if origin %}<div>Pedido de origem: <strong>{{ origin.order_code }}</strong></div>{% endif %}
+        </div>
+      </div>
+    </div>
+    {% endif %}
+    <hr>
+    {{ items_table(items) }}
+    {{ totals_block(sale.subtotal_cents, sale.discount_cents, sale.total_cents) }}
+    <hr>
+    <h2 class="h6">Pagamento</h2>
+    {% for p in payments %}
+    <div class="d-flex justify-content-between"><span>{{ {'DINHEIRO':'Dinheiro','PIX':'Pix','DEBITO':'Cartão débito','CREDITO':'Cartão crédito'}.get(p.method,p.method) }}</span><span>{{ fmt(p.amount_cents) }}</span></div>
+    {% endfor %}
+    {% if sale.cash_received_cents %}
+    <div class="d-flex justify-content-between mt-2"><span>Dinheiro recebido</span><span>{{ fmt(sale.cash_received_cents) }}</span></div>
+    <div class="d-flex justify-content-between"><span>Troco</span><b>{{ fmt(sale.change_cents) }}</b></div>
+    {% endif %}
+    {{ document_footer('Este documento é um comprovante comercial simples e não substitui documento fiscal.') }}
+  </section>
+  <a class="btn btn-link no-print mt-2" href="{{ url_for('sales.pos') }}">Voltar às vendas</a>
+  <a class="btn btn-link no-print mt-2" href="{{ url_for('orders.index') }}">Pedidos</a>
+</div>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static',filename='receipt.js') }}?v={{ asset_version('receipt.js') }}" defer></script>{% endblock %}
