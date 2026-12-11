@@ -15,13 +15,13 @@ CREATE TABLE IF NOT EXISTS companies (
  street TEXT NOT NULL DEFAULT '', number TEXT NOT NULL DEFAULT '',
  complement TEXT NOT NULL DEFAULT '', district TEXT NOT NULL DEFAULT '',
  city TEXT NOT NULL DEFAULT '', state TEXT NOT NULL DEFAULT '',
- annual_limit_cents INTEGER NOT NULL DEFAULT {DEFAULT_ANNUAL_LIMIT_CENTS}, active INTEGER NOT NULL DEFAULT 1,
+ annual_limit_cents INTEGER NOT NULL DEFAULT {DEFAULT_ANNUAL_LIMIT_CENTS}, active INTEGER NOT NULL DEFAULT 1,\n  pwa_pedidos_ativo INTEGER NOT NULL DEFAULT 0,
  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE TABLE IF NOT EXISTS users (
  id INTEGER PRIMARY KEY, name TEXT NOT NULL, email TEXT NOT NULL UNIQUE,
  password_hash TEXT NOT NULL, role TEXT NOT NULL CHECK(role IN ('ADMIN','ADMIN_LOJA','LOJA','VENDEDOR')),
- company_id INTEGER REFERENCES companies(id), active INTEGER NOT NULL DEFAULT 1,
+ company_id INTEGER REFERENCES companies(id), active INTEGER NOT NULL DEFAULT 1,\n  pwa_pedidos_ativo INTEGER NOT NULL DEFAULT 0,
  totp_secret TEXT, totp_enabled INTEGER NOT NULL DEFAULT 0,
  totp_recovery_hashes TEXT,
  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
@@ -50,7 +50,7 @@ PRAGMA foreign_keys=ON;
 CREATE TABLE IF NOT EXISTS products (
  id INTEGER PRIMARY KEY, sku TEXT UNIQUE, name TEXT NOT NULL, category TEXT NOT NULL DEFAULT '',
  cost_cents INTEGER NOT NULL DEFAULT 0, price_cents INTEGER NOT NULL,
- stock INTEGER NOT NULL DEFAULT 0, min_stock INTEGER NOT NULL DEFAULT 0, active INTEGER NOT NULL DEFAULT 1,
+ stock INTEGER NOT NULL DEFAULT 0, min_stock INTEGER NOT NULL DEFAULT 0, active INTEGER NOT NULL DEFAULT 1,\n  pwa_pedidos_ativo INTEGER NOT NULL DEFAULT 0,
  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE TABLE IF NOT EXISTS clients (
@@ -67,12 +67,12 @@ CREATE TABLE IF NOT EXISTS clients (
  delivery_district TEXT NOT NULL DEFAULT '', delivery_city TEXT NOT NULL DEFAULT '',
  delivery_state TEXT NOT NULL DEFAULT '', notes TEXT NOT NULL DEFAULT '',
  marketing_consent INTEGER NOT NULL DEFAULT 0,
- active INTEGER NOT NULL DEFAULT 1,
+ active INTEGER NOT NULL DEFAULT 1,\n  pwa_pedidos_ativo INTEGER NOT NULL DEFAULT 0,
  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at TEXT
 );
 CREATE TABLE IF NOT EXISTS suppliers (
  id INTEGER PRIMARY KEY, name TEXT NOT NULL, document TEXT NOT NULL DEFAULT '',
- phone TEXT NOT NULL DEFAULT '', email TEXT NOT NULL DEFAULT '', active INTEGER NOT NULL DEFAULT 1,
+ phone TEXT NOT NULL DEFAULT '', email TEXT NOT NULL DEFAULT '', active INTEGER NOT NULL DEFAULT 1,\n  pwa_pedidos_ativo INTEGER NOT NULL DEFAULT 0,
  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE TABLE IF NOT EXISTS cash_sessions (
@@ -183,6 +183,25 @@ CREATE INDEX IF NOT EXISTS ix_entries_paid ON financial_entries(paid_at);
 CREATE TABLE IF NOT EXISTS system_events (
  id INTEGER PRIMARY KEY, event TEXT NOT NULL, detail TEXT NOT NULL,
  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS clientes_pwa (
+ id INTEGER PRIMARY KEY, nome TEXT NOT NULL, email TEXT NOT NULL UNIQUE,
+ senha_hash TEXT NOT NULL, cpf_cnpj TEXT NOT NULL DEFAULT '',
+ telefone TEXT NOT NULL DEFAULT '', endereco_entrega TEXT NOT NULL DEFAULT '',
+ ativo INTEGER NOT NULL DEFAULT 1, criado_em TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS pedidos_pwa (
+ id INTEGER PRIMARY KEY, codigo TEXT NOT NULL UNIQUE, cliente_id INTEGER NOT NULL REFERENCES clientes_pwa(id),
+ status TEXT NOT NULL DEFAULT 'PENDENTE' CHECK(status IN ('PENDENTE','ACEITO','EM_PREPARACAO','PRONTO','ENTREGUE','CANCELADO')),
+ total_cents INTEGER NOT NULL CHECK(total_cents>0),
+ forma_pagamento_prevista TEXT NOT NULL DEFAULT '', endereco_entrega TEXT NOT NULL DEFAULT '',
+ observacoes TEXT NOT NULL DEFAULT '', criado_em TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ atualizado_em TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS itens_pedido_pwa (
+ id INTEGER PRIMARY KEY, pedido_id INTEGER NOT NULL REFERENCES pedidos_pwa(id) ON DELETE CASCADE,
+ produto_id INTEGER NOT NULL, produto_nome TEXT NOT NULL, qty INTEGER NOT NULL,
+ preco_unitario_cents INTEGER NOT NULL, linha_total_cents INTEGER NOT NULL
 );
 CREATE TRIGGER IF NOT EXISTS products_stock_integer_insert
 BEFORE INSERT ON products
@@ -339,7 +358,7 @@ def _migrate_company_admin_role(conn, master_path):
                 id INTEGER PRIMARY KEY, name TEXT NOT NULL, email TEXT NOT NULL UNIQUE,
                 password_hash TEXT NOT NULL,
                 role TEXT NOT NULL CHECK(role IN ('ADMIN','ADMIN_LOJA','LOJA','VENDEDOR')),
-                company_id INTEGER REFERENCES companies(id), active INTEGER NOT NULL DEFAULT 1,
+                company_id INTEGER REFERENCES companies(id), active INTEGER NOT NULL DEFAULT 1,\n  pwa_pedidos_ativo INTEGER NOT NULL DEFAULT 0,
                 totp_secret TEXT, totp_enabled INTEGER NOT NULL DEFAULT 0,
                 totp_recovery_hashes TEXT,
                 created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
@@ -386,6 +405,22 @@ def init_master(app):
                 "INSERT INTO audit_log(user_id,company_id,action,detail) VALUES(NULL,NULL,?,?)",
                 ("COMPANY_FIELDS_MIGRATION",
                  f"Colunas incluídas: {', '.join(missing_company)}. Cópia anterior: {backup_name}"),
+            )
+        # Garante coluna pwa_pedidos_ativo em bancos existentes (admin master controla o PWA por empresa)
+        existing_pwa = {row["name"] for row in conn.execute("PRAGMA table_info(companies)")}
+        if "pwa_pedidos_ativo" not in existing_pwa:
+            if backup_name is None:
+                conn.commit()
+                backup_name = _backup_master(
+                    conn, app.config["MASTER_DB"], "pre-pwa-pedidos"
+                )
+            conn.execute(
+                "ALTER TABLE companies ADD COLUMN pwa_pedidos_ativo INTEGER NOT NULL DEFAULT 0"
+            )
+            conn.execute(
+                "INSERT INTO audit_log(user_id,company_id,action,detail) VALUES(NULL,NULL,?,?)",
+                ("COMPANY_PWA_PEDIDOS_MIGRATION",
+                 f"Coluna incluida: pwa_pedidos_ativo. Copia anterior: {backup_name}"),
             )
         _ensure_columns(conn, "auth_sessions", (("last_seen", "REAL"),))
         conn.commit()
@@ -498,6 +533,20 @@ def migrate_tenants(app):
                     conn, app.config["TENANT_DIR"], key, "pre-orders"
                 )
                 conn.commit()
+            # Garante tabelas PWA em bancos existentes com backup de seguranca
+            pwa_tables = ("clientes_pwa", "pedidos_pwa", "itens_pedido_pwa")
+            missing_pwa = [t for t in pwa_tables if t not in existing_tables]
+            if missing_pwa:
+                conn.commit()
+                pwa_backup = _backup_tenant(
+                    conn, app.config["TENANT_DIR"], key, "pre-pwa"
+                )
+                conn.execute(
+                    "INSERT INTO system_events(event, detail) VALUES(?,?)",
+                    ("PWA_TABLES_MIGRATION",
+                     f"Tabelas incluídas: {', '.join(missing_pwa)}. "
+                     f"Cópia anterior: {pwa_backup}"),
+                )
             conn.executescript(TENANT_SCHEMA)
             _ensure_payment_columns(conn)
             _ensure_checkout_columns(conn)
@@ -602,3 +651,4 @@ def audit(action, detail=""):
         # A venda/alteração já foi confirmada no banco da empresa. Não informar
         # falha de operação ao cliente e induzir uma segunda venda por este erro.
         current_app.logger.exception("Falha ao gravar auditoria: ação=%s usuário=%s empresa=%s", action, user.get("id"), company.get("id"))
+
