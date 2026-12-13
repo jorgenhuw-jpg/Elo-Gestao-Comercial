@@ -220,10 +220,11 @@ def login():
 
 @cliente_api_bp.route("/logout", methods=["POST"])
 def logout():
-    """Encerra a sessao do cliente."""
-    customer_id = session.get("customer_id")
-    empresa_id = session.get("customer_empresa_id")
-    session.clear()
+    """Encerra a sessao do cliente (apenas chaves do cliente, nao afeta o gestor)."""
+    customer_id = session.pop("customer_id", None)
+    empresa_id = session.pop("customer_empresa_id", None)
+    session.pop("customer_name", None)
+    session.pop("customer_email", None)
     if customer_id:
         write_audit(customer_id, empresa_id, "PWA_LOGOUT", "Cliente encerrou sessao.")
     return jsonify({"ok": True})

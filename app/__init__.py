@@ -16,6 +16,7 @@ from .admin import admin_bp
 from .support import support_bp
 from .payments import payments_bp
 from .cliente_api import cliente_api_bp
+from .pwa_admin import pwa_admin_bp
 from .security import csrf_protect, csrf_token
 from .sessions import ServerSideSessionInterface
 
@@ -89,7 +90,7 @@ def create_app(test_config=None):
     register_teardown(app)
     # Os dados de sessão vivem no servidor; o cookie carrega apenas um sid opaco.
     app.session_interface = ServerSideSessionInterface()
-    for bp in (auth_bp, main_bp, catalog_bp, cash_bp, sales_bp, orders_bp, finance_bp, admin_bp, support_bp, payments_bp, cliente_api_bp):
+    for bp in (auth_bp, main_bp, catalog_bp, cash_bp, sales_bp, orders_bp, finance_bp, admin_bp, support_bp, payments_bp, cliente_api_bp, pwa_admin_bp):
         app.register_blueprint(bp)
     app.before_request(csrf_protect)
     if app.config.get("TRUST_PROXY"):

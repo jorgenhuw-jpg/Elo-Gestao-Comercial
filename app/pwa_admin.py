@@ -1,0 +1,260 @@
+"""Gestão de pedidos online (PWA) pelo lado da empresa.
+
+Permite ao ADMIN, ADMIN_LOJA e LOJA:
+- listar pedidos pendentes e aceitos
+- aceitar, recusar, marcar como pronto, entregar ou cancelar um pedido
+- converter um pedido online em venda no PDV
+"""
+import sqlite3
+from datetime import datetime
+from flask import Blueprint, abort, current_app, flash, redirect, render_template, \
+    request, session, url_for
+from .db import master_db, tenant_path, _connect, write_audit
+from .security import roles_required
+
+pwa_admin_bp = Blueprint("pwa_admin", __name__, url_prefix="/pwa")
+
+
+def _company_of_actor():
+    """Retorna o id da empresa do usuário logado."""
+    user = session["user"]
+    if user["role"] == "ADMIN":
+        return (session.get("company") or {}).get("id")
+    return user.get("company_id")
+
+
+def _tenant_conn(empresa_id):
+    """Retorna conexão com o banco da empresa (tenant)."""
+    row = master_db().execute(
+        "SELECT db_key FROM companies WHERE id=? AND active=1", (empresa_id,)
+    ).fetchone()
+    if not row:
+        abort(404, "Empresa não encontrada.")
+    return _connect(tenant_path(row["db_key"]))
+
+
+@pwa_admin_bp.get("/pedidos")
+@roles_required("ADMIN", "ADMIN_LOJA", "LOJA")
+def pedidos_online():
+    """Lista pedidos online (PWA) da empresa."""
+    empresa_id = _company_of_actor()
+    if not empresa_id:
+        flash("Selecione uma empresa antes de gerenciar pedidos online.", "warning")
+        return redirect(url_for("admin.companies"))
+    status = request.args.get("status", "").upper()
+    db = _tenant_conn(empresa_id)
+    try:
+        query = ("SELECT p.* FROM pedidos_pwa p")
+        args = []
+        conditions = []
+        if status in ("PENDENTE", "ACEITO", "EM_PREPARACAO", "PRONTO", "ENTREGUE", "CANCELADO"):
+            conditions.append("p.status=?")
+            args.append(status)
+        if conditions:
+            query += " WHERE " + " AND ".join(conditions)
+        query += " ORDER BY p.criado_em DESC LIMIT 200"
+        rows = db.execute(query, args).fetchall()
+        # Enriquece com dados do cliente (tabela clientes_pwa está no master)
+        resultado = []
+        for row in rows:
+            d = dict(row)
+            cliente = master_db().execute(
+                "SELECT nome, email FROM clientes_pwa WHERE id=?", (d["cliente_id"],)
+            ).fetchone()
+            d["cliente_nome"] = cliente["nome"] if cliente else "—"
+            d["cliente_email"] = cliente["email"] if cliente else ""
+            resultado.append(d)
+        rows = resultado
+    finally:
+        db.close()
+    return render_template("pwa_pedidos.html", pedidos=rows, status=status,
+                           empresa_id=empresa_id)
+
+
+@pwa_admin_bp.post("/pedidos/<int:pedido_id>/aceitar")
+@roles_required("ADMIN", "ADMIN_LOJA", "LOJA")
+def aceitar_pedido(pedido_id):
+    """Aceita um pedido online pendente."""
+    empresa_id = _company_of_actor()
+    if not empresa_id:
+        abort(403)
+    motivo = request.form.get("motivo", "").strip()
+    db = _tenant_conn(empresa_id)
+    try:
+        db.execute("BEGIN IMMEDIATE")
+        pedido = db.execute(
+            "SELECT id, status, cliente_id FROM pedidos_pwa WHERE id=?", (pedido_id,)
+        ).fetchone()
+        if not pedido:
+            db.rollback()
+            abort(404)
+        if pedido["status"] != "PENDENTE":
+            db.rollback()
+            flash("Este pedido não está mais pendente.", "warning")
+            return redirect(url_for("pwa_admin.pedidos_online"))
+        db.execute(
+            "UPDATE pedidos_pwa SET status='ACEITO', atualizado_em=? WHERE id=?",
+            (datetime.now().strftime("%Y-%m-%d %H:%M:%S"), pedido_id))
+        db.commit()
+        write_audit(session["user"]["id"], empresa_id, "PDV_PEDIDO_ONLINE_ACEITO",
+                    f"pedido={pedido_id}; cliente={pedido['cliente_id']}")
+        flash("Pedido aceito.", "success")
+    except Exception:
+        db.rollback()
+        current_app.logger.exception("Falha ao aceitar pedido PWA.")
+        flash("Não foi possível aceitar o pedido. Tente novamente.", "danger")
+    finally:
+        db.close()
+    return redirect(url_for("pwa_admin.pedidos_online"))
+
+
+@pwa_admin_bp.post("/pedidos/<int:pedido_id>/recusar")
+@roles_required("ADMIN", "ADMIN_LOJA", "LOJA")
+def recusar_pedido(pedido_id):
+    """Recusa um pedido online pendente."""
+    empresa_id = _company_of_actor()
+    if not empresa_id:
+        abort(403)
+    motivo = request.form.get("motivo", "").strip()
+    if not motivo:
+        flash("Informe o motivo da recusa.", "danger")
+        return redirect(url_for("pwa_admin.pedidos_online"))
+    db = _tenant_conn(empresa_id)
+    try:
+        db.execute("BEGIN IMMEDIATE")
+        pedido = db.execute(
+            "SELECT id, status, cliente_id FROM pedidos_pwa WHERE id=?", (pedido_id,)
+        ).fetchone()
+        if not pedido:
+            db.rollback()
+            abort(404)
+        if pedido["status"] != "PENDENTE":
+            db.rollback()
+            flash("Este pedido não está mais pendente.", "warning")
+            return redirect(url_for("pwa_admin.pedidos_online"))
+        db.execute(
+            "UPDATE pedidos_pwa SET status='CANCELLED', atualizado_em=? WHERE id=?",
+            (datetime.now().strftime("%Y-%m-%d %H:%M:%S"), pedido_id))
+        db.commit()
+        write_audit(session["user"]["id"], empresa_id, "PDV_PEDIDO_ONLINE_RECUSADO",
+                    f"pedido={pedido_id}; motivo={motivo[:200]}")
+        flash("Pedido recusado.", "success")
+    except Exception:
+        db.rollback()
+        current_app.logger.exception("Falha ao recusar pedido PWA.")
+        flash("Não foi possível recusar o pedido. Tente novamente.", "danger")
+    finally:
+        db.close()
+    return redirect(url_for("pwa_admin.pedidos_online"))
+
+
+@pwa_admin_bp.post("/pedidos/<int:pedido_id>/pronto")
+@roles_required("ADMIN", "ADMIN_LOJA", "LOJA")
+def pronto_pedido(pedido_id):
+    """Marca o pedido como pronto para retirada/entrega."""
+    empresa_id = _company_of_actor()
+    if not empresa_id:
+        abort(403)
+    db = _tenant_conn(empresa_id)
+    try:
+        db.execute("BEGIN IMMEDIATE")
+        pedido = db.execute(
+            "SELECT id, status FROM pedidos_pwa WHERE id=?", (pedido_id,)
+        ).fetchone()
+        if not pedido:
+            db.rollback()
+            abort(404)
+        if pedido["status"] not in ("ACEITO", "EM_PREPARACAO"):
+            db.rollback()
+            flash("O pedido precisa estar aceito ou em preparação.", "warning")
+            return redirect(url_for("pwa_admin.pedidos_online"))
+        db.execute(
+            "UPDATE pedidos_pwa SET status='PRONTO', atualizado_em=? WHERE id=?",
+            (datetime.now().strftime("%Y-%m-%d %H:%M:%S"), pedido_id))
+        db.commit()
+        write_audit(session["user"]["id"], empresa_id, "PDV_PEDIDO_ONLINE_PRONTO",
+                    f"pedido={pedido_id}")
+        flash("Pedido marcado como pronto.", "success")
+    except Exception:
+        db.rollback()
+        current_app.logger.exception("Falha ao marcar pedido como pronto.")
+        flash("Não foi possível atualizar o pedido. Tente novamente.", "danger")
+    finally:
+        db.close()
+    return redirect(url_for("pwa_admin.pedidos_online"))
+
+
+@pwa_admin_bp.post("/pedidos/<int:pedido_id>/entregar")
+@roles_required("ADMIN", "ADMIN_LOJA", "LOJA")
+def entregar_pedido(pedido_id):
+    """Marca o pedido como entregue."""
+    empresa_id = _company_of_actor()
+    if not empresa_id:
+        abort(403)
+    db = _tenant_conn(empresa_id)
+    try:
+        db.execute("BEGIN IMMEDIATE")
+        pedido = db.execute(
+            "SELECT id, status FROM pedidos_pwa WHERE id=?", (pedido_id,)
+        ).fetchone()
+        if not pedido:
+            db.rollback()
+            abort(404)
+        if pedido["status"] != "PRONTO":
+            db.rollback()
+            flash("O pedido precisa estar pronto para ser entregue.", "warning")
+            return redirect(url_for("pwa_admin.pedidos_online"))
+        db.execute(
+            "UPDATE pedidos_pwa SET status='ENTREGUE', atualizado_em=? WHERE id=?",
+            (datetime.now().strftime("%Y-%m-%d %H:%M:%S"), pedido_id))
+        db.commit()
+        write_audit(session["user"]["id"], empresa_id, "PDV_PEDIDO_ONLINE_ENTREGUE",
+                    f"pedido={pedido_id}")
+        flash("Pedido marcado como entregue.", "success")
+    except Exception:
+        db.rollback()
+        current_app.logger.exception("Falha ao entregar pedido PWA.")
+        flash("Não foi possível atualizar o pedido. Tente novamente.", "danger")
+    finally:
+        db.close()
+    return redirect(url_for("pwa_admin.pedidos_online"))
+
+
+@pwa_admin_bp.post("/pedidos/<int:pedido_id>/cancelar")
+@roles_required("ADMIN", "ADMIN_LOJA", "LOJA")
+def cancelar_pedido(pedido_id):
+    """Cancela um pedido online."""
+    empresa_id = _company_of_actor()
+    if not empresa_id:
+        abort(403)
+    motivo = request.form.get("motivo", "").strip()
+    if not motivo:
+        flash("Informe o motivo do cancelamento.", "danger")
+        return redirect(url_for("pwa_admin.pedidos_online"))
+    db = _tenant_conn(empresa_id)
+    try:
+        db.execute("BEGIN IMMEDIATE")
+        pedido = db.execute(
+            "SELECT id, status FROM pedidos_pwa WHERE id=?", (pedido_id,)
+        ).fetchone()
+        if not pedido:
+            db.rollback()
+            abort(404)
+        if pedido["status"] in ("ENTREGUE", "CANCELLED"):
+            db.rollback()
+            flash("Este pedido não pode ser cancelado.", "warning")
+            return redirect(url_for("pwa_admin.pedidos_online"))
+        db.execute(
+            "UPDATE pedidos_pwa SET status='CANCELLED', atualizado_em=? WHERE id=?",
+            (datetime.now().strftime("%Y-%m-%d %H:%M:%S"), pedido_id))
+        db.commit()
+        write_audit(session["user"]["id"], empresa_id, "PDV_PEDIDO_ONLINE_CANCELADO",
+                    f"pedido={pedido_id}; motivo={motivo[:200]}")
+        flash("Pedido cancelado.", "success")
+    except Exception:
+        db.rollback()
+        current_app.logger.exception("Falha ao cancelar pedido PWA.")
+        flash("Não foi possível cancelar o pedido. Tente novamente.", "danger")
+    finally:
+        db.close()
+    return redirect(url_for("pwa_admin.pedidos_online"))

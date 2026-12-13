@@ -5,6 +5,7 @@ from .services.accounts import create_company, add_user, valid_email, valid_pass
 from .services.company import save_company_details
 from .services.money import cents
 from .security import roles_required
+from .services.clients import only_digits
 
 admin_bp = Blueprint("admin", __name__, url_prefix="/admin")
 
@@ -34,6 +35,7 @@ def new_company():
             password = request.form.get("owner_password", "")
             company_name = request.form.get("name", "").strip()
             document = request.form.get("document", "").strip()
+            pwa_pedidos_ativo = 1 if request.form.get("pwa_pedidos_ativo") == "1" else 0
             if not 2 <= len(company_name) <= 150:
                 raise ValueError("O nome da empresa precisa ter entre 2 e 150 caracteres.")
             if len(document) > 50:
@@ -49,6 +51,12 @@ def new_company():
             if email and master_db().execute("SELECT id FROM users WHERE email=?", (email,)).fetchone():
                 raise ValueError("Não foi possível concluir o cadastro com os dados informados.")
             company_id = create_company(current_app._get_current_object(), company_name, document, limit)
+            master_db().execute(
+                "UPDATE companies SET pwa_pedidos_ativo=? WHERE id=?", (pwa_pedidos_ativo, company_id))
+            if pwa_pedidos_ativo:
+                write_audit(session["user"]["id"], company_id, "ADMIN_TOGGLE_PWA_EMPRESA",
+                            f"empresa={company_id}; pwa_pedidos_ativo=1")
+            master_db().commit()
             if name.strip() and email and password:
                 add_user(name, email, password, "ADMIN_LOJA", company_id)
             flash("Empresa criada com base de dados isolada.", "success")
@@ -123,7 +131,7 @@ def company_details(company_id):
     if actor["role"] != "ADMIN" and company_id != actor.get("company_id"):
         abort(403)
     company = master_db().execute(
-        "SELECT id,name,document,phone,zip,street,number,complement,district,city,state "
+        "SELECT id,name,document,pwa_pedidos_ativo,phone,zip,street,number,complement,district,city,state "
         "FROM companies WHERE id=?",
         (company_id,),
     ).fetchone()
@@ -132,6 +140,14 @@ def company_details(company_id):
     if request.method == "POST":
         try:
             save_company_details(master_db(), company_id, request.form)
+            if actor["role"] == "ADMIN":
+                pwa_pedidos_ativo = 1 if request.form.get("pwa_pedidos_ativo") == "1" else 0
+                if pwa_pedidos_ativo != company["pwa_pedidos_ativo"]:
+                    master_db().execute(
+                        "UPDATE companies SET pwa_pedidos_ativo=? WHERE id=?",
+                        (pwa_pedidos_ativo, company_id))
+                    write_audit(actor["id"], company_id, "ADMIN_TOGGLE_PWA_EMPRESA",
+                                f"empresa={company_id}; pwa_pedidos_ativo={pwa_pedidos_ativo}")
             master_db().commit()
             write_audit(actor["id"], company_id, "COMPANY_DETAILS_UPDATED",
                         "Dados comerciais e endereço da loja atualizados.")

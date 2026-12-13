@@ -56,6 +56,18 @@
       <input class="form-control" id="state" name="state" maxlength="2" value="{{ target.state }}">
     </div>
   </div>
+  {% if session.user.role == 'ADMIN' %}
+  <div class="row g-3 mt-4">
+    <div class="col-md-3">
+      <div class="d-flex align-items-center">
+        <input class="form-check-input me-2" type="checkbox" name="pwa_pedidos_ativo" value="1" id="pwa_pedidos_ativo"
+          {% if target.pwa_pedidos_ativo %}checked{% endif %}>
+        <label class="form-label mb-0" for="pwa_pedidos_ativo">Permitir pedidos pelo app do cliente (PWA)</label>
+      </div>
+      <div class="form-text">O cliente poderá fazer pedidos pelo app da loja.</div>
+    </div>
+  </div>
+  {% endif %}
   <div class="form-text mt-2">
     O endereço é opcional. Se preencher qualquer campo do endereço, informe CEP, logradouro,
     número, bairro, cidade e UF. Os dados aparecem nos próximos comprovantes emitidos.
