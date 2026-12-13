@@ -808,3 +808,100 @@ def _new_recovery_code():
     alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
     raw = "".join(secrets.choice(alphabet) for _ in range(10))
     return raw[:5] + "-" + raw[5:]
+
+
+@cliente_api_bp.route("/lgpd/consentir", methods=["POST"])
+def lgpd_consentir():
+    """Registra o consentimento LGPD do cliente."""
+    customer_id = _require_client_login()
+    empresa_id = session.get("customer_empresa_id")
+    if not empresa_id:
+        abort(400, "Cliente sem empresa vinculada.")
+
+    data = request.get_json(silent=True) or {}
+    consentido = bool(data.get("consentido", False))
+    if not consentido:
+        return jsonify({"ok": False, "erro": "O consentimento é obrigatório."}), 400
+
+    agora = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    db = master_db()
+    try:
+        db.execute(
+            "UPDATE clientes_pwa SET lgpd_consent=1, lgpd_consent_at=? WHERE id=?",
+            (agora, customer_id),
+        )
+        db.commit()
+        write_audit(customer_id, empresa_id, "PWA_LGPD_CONSENTIMENTO", "Consentimento LGPD registrado.")
+    except Exception:
+        db.rollback()
+        current_app.logger.exception("Falha ao registrar consentimento LGPD.")
+        return jsonify({"ok": False, "erro": "Não foi possível registrar o consentimento."}), 500
+
+    return jsonify({"ok": True, "mensagem": "Consentimento registrado."})
+
+
+@cliente_api_bp.route("/lgpd/status", methods=["GET"])
+def lgpd_status():
+    """Retorna o status do consentimento LGPD do cliente."""
+    customer_id = _require_client_login()
+    db = master_db()
+    cliente = db.execute(
+        "SELECT lgpd_consent, lgpd_consent_at FROM clientes_pwa WHERE id=?", (customer_id,)
+    ).fetchone()
+    if not cliente:
+        abort(404, "Cliente não encontrado.")
+    return jsonify({
+        "ok": True,
+        "consentido": bool(cliente["lgpd_consent"]),
+        "consentido_em": cliente["lgpd_consent_at"],
+    })
+
+
+@cliente_api_bp.route("/conta/excluir", methods=["POST"])
+def excluir_conta():
+    """Exclui a conta do cliente (anonimiza dados pessoais, mantém pedidos para auditoria fiscal)."""
+    customer_id = _require_client_login()
+    empresa_id = session.get("customer_empresa_id")
+    if not empresa_id:
+        abort(400, "Cliente sem empresa vinculada.")
+
+    data = request.get_json(silent=True) or {}
+    senha = str(data.get("senha", "")).strip()
+    if not senha:
+        return jsonify({"ok": False, "erro": "Informe a senha para confirmar a exclusão."}), 400
+
+    db = master_db()
+    cliente = db.execute(
+        "SELECT senha_hash, ativo FROM clientes_pwa WHERE id=?", (customer_id,)
+    ).fetchone()
+    if not cliente or not cliente["ativo"]:
+        return jsonify({"ok": False, "erro": "Cliente não encontrado ou inativo."}), 404
+
+    if not check_password_hash(cliente["senha_hash"], senha):
+        return jsonify({"ok": False, "erro": "Senha incorreta."}), 401
+
+    try:
+        # Anonimiza dados pessoais mas mantém o registro para auditoria fiscal
+        db.execute(
+            "UPDATE clientes_pwa SET nome=?, email=?, cpf_cnpj=?, telefone=?, endereco_entrega=?, "
+            "ativo=0, senha_hash=?, totp_secret=NULL, totp_enabled=0, totp_recovery_hashes=NULL, "
+            "lgpd_consent=0, lgpd_consent_at=NULL WHERE id=?",
+            (
+                "CLIENTE_EXCLUIDO", "cliente_excluido@example.com", "", "", "",
+                generate_password_hash(secrets.token_urlsafe(32)), customer_id,
+            ),
+        )
+        db.commit()
+        write_audit(customer_id, empresa_id, "PWA_CONTA_EXCLUIDA", "Conta do cliente excluída (anonimizada).")
+    except Exception:
+        db.rollback()
+        current_app.logger.exception("Falha ao excluir conta do cliente.")
+        return jsonify({"ok": False, "erro": "Não foi possível excluir a conta."}), 500
+
+    # Encerra a sessão do cliente
+    session.pop("customer_id", None)
+    session.pop("customer_name", None)
+    session.pop("customer_email", None)
+    session.pop("customer_empresa_id", None)
+
+    return jsonify({"ok": True, "mensagem": "Conta excluída com sucesso."})
