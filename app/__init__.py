@@ -51,6 +51,7 @@ def create_app(test_config=None):
         PAYMENT_ENCRYPTION_KEYS_OLD=os.environ.get("PAYMENT_ENCRYPTION_KEYS_OLD", ""),
         PAYMENT_ENCRYPTION_KEY_PREVIOUS=os.environ.get("PAYMENT_ENCRYPTION_KEY_PREVIOUS", ""),
         TRUSTED_HOSTS=trusted_hosts,
+        CORS_ALLOWED_ORIGIN=os.environ.get("CORS_ALLOWED_ORIGIN", ""),
         MAX_CONTENT_LENGTH=2 * 1024 * 1024,
         MAX_FORM_MEMORY_SIZE=64 * 1024,
         MAX_FORM_PARTS=200,
@@ -141,6 +142,14 @@ def create_app(test_config=None):
         response.headers["Cache-Control"] = "no-store"
         if app.config["SESSION_COOKIE_SECURE"]:
             response.headers["Strict-Transport-Security"] = "max-age=31536000"
+
+        # CORS restrito: só permite a origem configurada (ex: domínio do PWA)
+        cors_origin = app.config.get("CORS_ALLOWED_ORIGIN")
+        if cors_origin:
+            response.headers["Access-Control-Allow-Origin"] = cors_origin
+            response.headers["Access-Control-Allow-Credentials"] = "true"
+            response.headers["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS"
+            response.headers["Access-Control-Allow-Headers"] = "Content-Type, X-CSRF-Token"
         return response
 
     @app.cli.command("create-admin")
