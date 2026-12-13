@@ -49,7 +49,11 @@ def login_throttled(remote_addr):
 
 
 def csrf_protect():
-    if request.endpoint == "payments.webhook":
+    # A API do cliente (PWA) usa autenticacao por sessao e sera consumida por
+    # frontend separado; isenta do CSRF tradicional (CORS deve ser configurado
+    # no proxy/reversa se houver dominio diferente).
+    if request.endpoint == "payments.webhook" or (
+            request.endpoint and request.endpoint.startswith("cliente_api.")):
         return
     if request.method in SAFE_METHODS:
         session.setdefault("csrf_token", secrets.token_urlsafe(32))

@@ -43,6 +43,17 @@ CREATE TABLE IF NOT EXISTS web_sessions (
  expires_at REAL NOT NULL, created_at REAL NOT NULL
 );
 CREATE INDEX IF NOT EXISTS ix_web_sessions_expires ON web_sessions(expires_at);
+CREATE TABLE IF NOT EXISTS client_login_attempts (
+ identity_key TEXT PRIMARY KEY, attempts INTEGER NOT NULL,
+ window_started REAL NOT NULL, blocked_until REAL
+);
+CREATE TABLE IF NOT EXISTS clientes_pwa (
+ id INTEGER PRIMARY KEY, nome TEXT NOT NULL, email TEXT NOT NULL UNIQUE,
+ senha_hash TEXT NOT NULL, cpf_cnpj TEXT NOT NULL DEFAULT '',
+ telefone TEXT NOT NULL DEFAULT '', endereco_entrega TEXT NOT NULL DEFAULT '',
+ empresa_id INTEGER REFERENCES companies(id), ativo INTEGER NOT NULL DEFAULT 1,
+ criado_em TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
 """
 
 TENANT_SCHEMA = """
@@ -184,14 +195,8 @@ CREATE TABLE IF NOT EXISTS system_events (
  id INTEGER PRIMARY KEY, event TEXT NOT NULL, detail TEXT NOT NULL,
  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
-CREATE TABLE IF NOT EXISTS clientes_pwa (
- id INTEGER PRIMARY KEY, nome TEXT NOT NULL, email TEXT NOT NULL UNIQUE,
- senha_hash TEXT NOT NULL, cpf_cnpj TEXT NOT NULL DEFAULT '',
- telefone TEXT NOT NULL DEFAULT '', endereco_entrega TEXT NOT NULL DEFAULT '',
- ativo INTEGER NOT NULL DEFAULT 1, criado_em TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-);
 CREATE TABLE IF NOT EXISTS pedidos_pwa (
- id INTEGER PRIMARY KEY, codigo TEXT NOT NULL UNIQUE, cliente_id INTEGER NOT NULL REFERENCES clientes_pwa(id),
+ id INTEGER PRIMARY KEY, codigo TEXT NOT NULL UNIQUE, cliente_id INTEGER NOT NULL,
  status TEXT NOT NULL DEFAULT 'PENDENTE' CHECK(status IN ('PENDENTE','ACEITO','EM_PREPARACAO','PRONTO','ENTREGUE','CANCELADO')),
  total_cents INTEGER NOT NULL CHECK(total_cents>0),
  forma_pagamento_prevista TEXT NOT NULL DEFAULT '', endereco_entrega TEXT NOT NULL DEFAULT '',
@@ -534,7 +539,8 @@ def migrate_tenants(app):
                 )
                 conn.commit()
             # Garante tabelas PWA em bancos existentes com backup de seguranca
-            pwa_tables = ("clientes_pwa", "pedidos_pwa", "itens_pedido_pwa")
+            # (clientes_pwa esta no master; so pedidos e itens ficam no tenant)
+            pwa_tables = ("pedidos_pwa", "itens_pedido_pwa")
             missing_pwa = [t for t in pwa_tables if t not in existing_tables]
             if missing_pwa:
                 conn.commit()
