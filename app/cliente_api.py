@@ -18,6 +18,7 @@ from werkzeug.security import check_password_hash, generate_password_hash
 from .db import master_db, tenant_path, write_audit, _connect
 from .services.accounts import valid_password, valid_email
 from .services.clients import normalize_document
+from .services import totp
 from .services.money import cents
 from .services.payment_gateways import (
     GatewayError, PROVIDERS, create_checkout, fetch_payment, is_approved, is_rejected,
@@ -679,4 +680,131 @@ def recomprar_pedido(pedido_id):
     ]})
 
 
-from datetime import datetime
+
+@cliente_api_bp.route("/totp/iniciar", methods=["POST"])
+def totp_iniciar():
+    """Inicia o cadastro de TOTP para o cliente autenticado."""
+    customer_id = _require_client_login()
+    empresa_id = session.get("customer_empresa_id")
+    if not empresa_id:
+        abort(400, "Cliente sem empresa vinculada.")
+
+    db = master_db()
+    cliente = db.execute(
+        "SELECT id, email, totp_enabled FROM clientes_pwa WHERE id=?", (customer_id,)
+    ).fetchone()
+    if not cliente:
+        abort(404, "Cliente não encontrado.")
+    if cliente["totp_enabled"]:
+        return jsonify({"ok": False, "erro": "TOTP já está ativo."}), 400
+
+    secret = totp.new_secret()
+    session["totp_pending"] = secret
+    session["totp_pending_customer"] = customer_id
+
+    uri = totp.provisioning_uri(secret, cliente["email"], issuer="Plift Sys")
+    qr_svg = totp.provisioning_qr_svg(secret, cliente["email"], issuer="Plift Sys")
+
+    write_audit(customer_id, empresa_id, "PWA_TOTP_INICIADO", "Cadastro de TOTP iniciado.")
+    return jsonify({"ok": True, "qr_svg": qr_svg, "uri": uri, "secret": secret})
+
+
+@cliente_api_bp.route("/totp/confirmar", methods=["POST"])
+def totp_confirmar():
+    """Confirma e ativa o TOTP para o cliente."""
+    customer_id = _require_client_login()
+    empresa_id = session.get("customer_empresa_id")
+    if not empresa_id:
+        abort(400, "Cliente sem empresa vinculada.")
+
+    pending = session.get("totp_pending")
+    pending_customer = session.get("totp_pending_customer")
+    if not pending or pending_customer != customer_id:
+        return jsonify({"ok": False, "erro": "Inicie o cadastro de TOTP primeiro."}), 400
+
+    data = request.get_json(silent=True) or {}
+    code = str(data.get("code", "")).strip()
+    if not totp.verify(pending, code):
+        return jsonify({"ok": False, "erro": "Código inválido."}), 400
+
+    codes = [_new_recovery_code() for _ in range(10)]
+    hashes = [generate_password_hash(c) for c in codes]
+    db = master_db()
+    try:
+        db.execute(
+            "UPDATE clientes_pwa SET totp_secret=?, totp_enabled=1, totp_recovery_hashes=? WHERE id=?",
+            (pending, json.dumps(hashes), customer_id),
+        )
+        db.commit()
+        session.pop("totp_pending", None)
+        session.pop("totp_pending_customer", None)
+        write_audit(customer_id, empresa_id, "PWA_TOTP_ATIVADO", "TOTP ativado para o cliente.")
+    except Exception:
+        db.rollback()
+        current_app.logger.exception("Falha ao ativar TOTP do cliente.")
+        return jsonify({"ok": False, "erro": "Não foi possível ativar o TOTP."}), 500
+
+    return jsonify({"ok": True, "recovery_codes": codes})
+
+
+@cliente_api_bp.route("/totp/desativar", methods=["POST"])
+def totp_desativar():
+    """Desativa o TOTP do cliente."""
+    customer_id = _require_client_login()
+    empresa_id = session.get("customer_empresa_id")
+    if not empresa_id:
+        abort(400, "Cliente sem empresa vinculada.")
+
+    data = request.get_json(silent=True) or {}
+    code = str(data.get("code", "")).strip()
+    if not code:
+        return jsonify({"ok": False, "erro": "Informe o código TOTP para desativar."}), 400
+
+    db = master_db()
+    cliente = db.execute(
+        "SELECT totp_secret, totp_enabled FROM clientes_pwa WHERE id=?", (customer_id,)
+    ).fetchone()
+    if not cliente or not cliente["totp_enabled"]:
+        return jsonify({"ok": False, "erro": "TOTP não está ativo."}), 400
+
+    if not totp.verify(cliente["totp_secret"], code):
+        return jsonify({"ok": False, "erro": "Código inválido."}), 400
+
+    try:
+        db.execute(
+            "UPDATE clientes_pwa SET totp_secret=NULL, totp_enabled=0, totp_recovery_hashes=NULL WHERE id=?",
+            (customer_id,),
+        )
+        db.commit()
+        write_audit(customer_id, empresa_id, "PWA_TOTP_DESATIVADO", "TOTP desativado para o cliente.")
+    except Exception:
+        db.rollback()
+        current_app.logger.exception("Falha ao desativar TOTP do cliente.")
+        return jsonify({"ok": False, "erro": "Não foi possível desativar o TOTP."}), 500
+
+    return jsonify({"ok": True, "mensagem": "TOTP desativado."})
+
+
+@cliente_api_bp.route("/totp/codes", methods=["GET"])
+def totp_codes():
+    """Retorna quantos códigos de recuperação restam."""
+    customer_id = _require_client_login()
+    db = master_db()
+    cliente = db.execute(
+        "SELECT totp_recovery_hashes FROM clientes_pwa WHERE id=?", (customer_id,)
+    ).fetchone()
+    if not cliente:
+        abort(404, "Cliente não encontrado.")
+    remaining = 0
+    if cliente["totp_recovery_hashes"]:
+        try:
+            remaining = len(json.loads(cliente["totp_recovery_hashes"]))
+        except Exception:
+            remaining = 0
+    return jsonify({"ok": True, "recovery_remaining": remaining})
+
+
+def _new_recovery_code():
+    alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+    raw = "".join(secrets.choice(alphabet) for _ in range(10))
+    return raw[:5] + "-" + raw[5:]
