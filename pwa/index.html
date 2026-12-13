@@ -46,34 +46,17 @@
   @keyframes pulse { 0%,100% { transform: translate(-50%,-50%) scale(1); opacity: 0.6; }
     50% { transform: translate(-50%,-50%) scale(1.15); opacity: 0.9; } }
 
-  /* Layout horizontal */
+  /* Layout centralizado */
   .login-wrap {
-    width: 100%; max-width: 640px; height: auto;
+    width: 100%; max-width: 420px; height: auto;
     background: var(--panel);
     border: 1px solid var(--edge);
     border-radius: var(--radius);
     box-shadow: 0 20px 60px rgba(0,0,0,0.6);
     display: flex;
+    flex-direction: column;
     overflow: hidden;
   }
-
-  /* Lado esquerdo: marca */
-  .login-brand {
-    flex: 1; min-width: 260px;
-    background: linear-gradient(145deg, #111718, #293728 76%, #404c30);
-    color: #fff;
-    padding: 40px 32px;
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-    text-align: left;
-  }
-  .brand-mark { font-size: 5rem; line-height: 1; color: rgba(255,99,56,0.2); font-weight: 900; }
-  .brand-text h1 { font-size: 2rem; letter-spacing: -0.04em; margin-bottom: 0.75rem; }
-  .brand-text p { color: #c2c8bd; font-size: 1rem; }
-
-  /* Lado direito: formulário */
-  .login-form { flex: 1.4; padding: clamp(2rem, 5vw, 4rem); }
   .brand-large { font-weight: 800; font-size: 2rem; letter-spacing: -0.08em; color: var(--ink); }
   .brand-small { font-size: 0.95rem; color: var(--sub); margin-top: 0.25rem; }
 
@@ -128,8 +111,6 @@
   <div class="bg-glow"></div>
 
   <div class="login-wrap">
-    <div class="login-brand"></div>
-
     <div class="login-form">
       <form id="formLogin">
         <div class="brand-large">Plift Sys</div>
