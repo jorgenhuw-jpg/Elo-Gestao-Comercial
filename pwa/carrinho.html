@@ -27,11 +27,30 @@
   </div>
 
   <div id="resumoCarrinho" style="display:none;">
-    <div class="total-row">
-      <span>Total:</span>
-      <span id="totalValor">R$ 0,00</span>
+    <div class="card">
+      <div class="form-group">
+        <label class="form-label">Cupom de desconto</label>
+        <div class="input-group">
+          <input class="form-control" id="codigoCupom" placeholder="CUPOM10">
+          <button class="btn btn-outline-secondary" type="button" onclick="aplicarCupom()">Aplicar</button>
+        </div>
+        <div id="msgCupom" class="form-text"></div>
+      </div>
+      <input type="hidden" id="descontoCupom" value="0">
+      <div class="total-row">
+        <span>Subtotal:</span>
+        <span id="subtotalValor">R$ 0,00</span>
+      </div>
+      <div class="total-row">
+        <span>Desconto:</span>
+        <span id="descontoValor">R$ 0,00</span>
+      </div>
+      <div class="total-row">
+        <span>Total:</span>
+        <span id="totalValor">R$ 0,00</span>
+      </div>
+      <button class="btn-plift mt-3" id="btnFinalizar">Finalizar pedido</button>
     </div>
-    <button class="btn-plift mt-3" id="btnFinalizar">Finalizar pedido</button>
   </div>
 </div>
 
@@ -39,11 +58,12 @@
 <script src="/pwa/js/auth.js"></script>
 <script src="/pwa/js/app.js"></script>
 <script>
+let descontoAplicado = 0; // em centavos
+
 function renderCarrinho() {
   const itens = obterCarrinho();
   const container = document.getElementById("itensCarrinho");
   const resumo = document.getElementById("resumoCarrinho");
-  const totalEl = document.getElementById("totalValor");
 
   if (itens.length === 0) {
     container.innerHTML = `
@@ -58,11 +78,11 @@ function renderCarrinho() {
   }
 
   resumo.style.display = "block";
-  let total = 0;
+  let subtotal = 0;
   let html = "";
   for (const item of itens) {
     const linha = item.preco_unitario_cents * item.qty;
-    total += linha;
+    subtotal += linha;
     html += `
       <div class="order-item">
         <div>
@@ -77,7 +97,13 @@ function renderCarrinho() {
     `;
   }
   container.innerHTML = html;
-  totalEl.textContent = fmtCents(total);
+
+  const desconto = Math.min(descontoAplicado, subtotal);
+  const total = subtotal - desconto;
+
+  document.getElementById("subtotalValor").textContent = fmtCents(subtotal);
+  document.getElementById("descontoValor").textContent = fmtCents(desconto);
+  document.getElementById("totalValor").textContent = fmtCents(total);
 }
 
 window.removerItem = function(produtoId) {
@@ -87,7 +113,44 @@ window.removerItem = function(produtoId) {
   setTimeout(() => limparAlerta("alerta"), 3000);
 }
 
+async function aplicarCupom() {
+  const codigo = document.getElementById("codigoCupom").value.trim().toUpperCase();
+  if (!codigo) {
+    document.getElementById("msgCupom").textContent = "Informe um código.";
+    return;
+  }
+  try {
+    const dados = await validarCupom(codigo);
+    const cupom = dados.cupom;
+    let novoDesconto = 0;
+    if (cupom.tipo === "PERCENTUAL") {
+      // percentual sera aplicado no frontend sobre o subtotal
+      novoDesconto = cupom.desconto; // guarda percentual
+    } else {
+      novoDesconto = cupom.desconto; // valor fixo em centavos
+    }
+    descontoAplicado = novoDesconto;
+    localStorage.setItem("plift_desconto_cupom", String(novoDesconto));
+    localStorage.setItem("plift_codigo_cupom", codigo);
+    document.getElementById("msgCupom").textContent = "Cupom aplicado!";
+    document.getElementById("msgCupom").className = "form-text text-success";
+    renderCarrinho();
+  } catch (err) {
+    descontoAplicado = 0;
+    document.getElementById("msgCupom").textContent = err.message || "Cupom invalido.";
+    document.getElementById("msgCupom").className = "form-text text-danger";
+    renderCarrinho();
+  }
+}
+
 document.getElementById("btnFinalizar").addEventListener("click", () => {
+  // Passa o desconto do cupom para a pagina de pedido via localStorage
+  const itens = obterCarrinho();
+  if (itens.length === 0) {
+    mostrarAlerta("alerta", "danger", "Carrinho vazio.");
+    return;
+  }
+  localStorage.setItem("plift_desconto_cupom", descontoAplicado);
   window.location.href = "/pwa/pedido.html";
 });
 

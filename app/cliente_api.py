@@ -11,12 +11,17 @@ import secrets
 import sqlite3
 import threading
 import time
+from datetime import datetime
 from flask import Blueprint, abort, jsonify, request, session, current_app
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from .db import master_db, tenant_path, write_audit, _connect
 from .services.accounts import valid_password, valid_email
 from .services.clients import normalize_document
+from .services.money import cents
+from .services.payment_gateways import (
+    GatewayError, PROVIDERS, create_checkout, fetch_payment, is_approved, is_rejected,
+)
 
 cliente_api_bp = Blueprint("cliente_api", __name__, url_prefix="/api/cliente")
 
@@ -282,6 +287,8 @@ def criar_pedido():
     forma_pagamento = str(data.get("forma_pagamento_prevista", "")).strip()
     endereco = str(data.get("endereco_entrega", "")).strip()
     observacoes = str(data.get("observacoes", "")).strip()
+    cupom_codigo = str(data.get("cupom_codigo", "")).strip().upper()
+    cupom_desconto_cents = int(data.get("cupom_desconto_cents", 0) or 0)
 
     if not itens or not isinstance(itens, list):
         return jsonify({"ok": False, "erro": "Informe ao menos um item."}), 400
@@ -309,6 +316,13 @@ def criar_pedido():
             total_cents += line_total
             linhas.append((produto_id, produto["name"], qty,
                            produto["price_cents"], line_total))
+
+        # Aplica desconto do cupom (se houver)
+        if cupom_desconto_cents > 0:
+            total_cents = max(0, total_cents - cupom_desconto_cents)
+        if total_cents <= 0:
+            db.rollback()
+            return jsonify({"ok": False, "erro": "O total do pedido deve ser maior que zero."}), 400
 
         codigo = "PWA" + secrets.token_hex(6).upper()
         cur = db.execute(
@@ -400,3 +414,269 @@ def detalhe_pedido(pedido_id):
              "linha_total_cents": i["linha_total_cents"]} for i in itens
         ],
     }})
+
+
+@cliente_api_bp.route("/providers", methods=["GET"])
+def providers():
+    """Lista provedores de pagamento habilitados para a empresa do cliente."""
+    empresa_id = session.get("customer_empresa_id")
+    if not empresa_id:
+        abort(400, "Cliente sem empresa vinculada.")
+    db = _get_tenant_conn(empresa_id)
+    try:
+        rows = db.execute(
+            "SELECT provider,enabled FROM payment_provider_configs WHERE enabled=1 "
+            "ORDER BY provider"
+        ).fetchall()
+    finally:
+        db.close()
+    return jsonify({"ok": True, "providers": [r["provider"] for r in rows]})
+
+
+@cliente_api_bp.route("/pedidos/<int:pedido_id>/pagamento", methods=["POST"])
+def iniciar_pagamento(pedido_id):
+    """Inicia um pagamento online antecipado para um pedido pendente."""
+    customer_id = _require_client_login()
+    empresa_id = session.get("customer_empresa_id")
+    if not empresa_id:
+        abort(400, "Cliente sem empresa vinculada.")
+
+    data = request.get_json(silent=True) or {}
+    provider = str(data.get("provider", "")).upper()
+    method = str(data.get("method", "PIX")).upper()
+
+    if provider not in PROVIDERS:
+        return jsonify({"ok": False, "erro": "Provedor de pagamento invalido."}), 400
+    if method not in {"PIX", "CREDITO"}:
+        return jsonify({"ok": False, "erro": "Escolha Pix ou credito a vista."}), 400
+
+    db = _get_tenant_conn(empresa_id)
+    try:
+        db.execute("BEGIN IMMEDIATE")
+        pedido = db.execute(
+            "SELECT id, codigo, status, total_cents, forma_pagamento_prevista "
+            "FROM pedidos_pwa WHERE id=? AND cliente_id=?", (pedido_id, customer_id)
+        ).fetchone()
+        if not pedido:
+            db.rollback()
+            abort(404, "Pedido nao encontrado.")
+        if pedido["status"] != "PENDENTE":
+            db.rollback()
+            return jsonify({"ok": False, "erro": "Pedido nao esta mais pendente."}), 400
+
+        # Verifica se o provedor esta configurado e habilitado
+        config = db.execute(
+            "SELECT credentials_ciphertext FROM payment_provider_configs "
+            "WHERE provider=? AND enabled=1", (provider,)
+        ).fetchone()
+        if not config:
+            db.rollback()
+            return jsonify({"ok": False, "erro": "Provedor nao configurado para esta loja."}), 400
+
+        credentials = decrypt_credentials(config["credentials_ciphertext"])
+
+        # URLs de callback (mesmo dominio do PWA)
+        base_url = request.url_root.rstrip("/")
+        webhook_url = f"{base_url}/payments/webhook/{empresa_id}/{provider.lower()}"
+        return_url = f"{base_url}/pwa/pagamento-sucesso.html?pedido={pedido['codigo']}"
+
+        created = create_checkout(
+            provider, credentials, f"PWA-{pedido['codigo']}",
+            pedido["total_cents"], method,
+            f"Pedido {pedido['codigo']} - Plift Sys",
+            webhook_url, return_url,
+        )
+
+        if not created.get("external_id") or not created.get("url"):
+            db.rollback()
+            raise GatewayError("O provedor nao retornou um link de pagamento valido.")
+
+        db.execute(
+            "UPDATE pedidos_pwa SET forma_pagamento_prevista=?, payment_provider=?, payment_external_id=?, payment_status='PENDING', atualizado_em=? "
+            "WHERE id=?",
+            (method, provider, created.get("external_id", ""), datetime.now().strftime("%Y-%m-%d %H:%M:%S"), pedido_id),
+        )
+        db.commit()
+        write_audit(customer_id, empresa_id, "PWA_PAGAMENTO_INICIADO",
+                    f"pedido={pedido_id}; provedor={provider}; metodo={method}")
+    except GatewayError as exc:
+        db.rollback()
+        return jsonify({"ok": False, "erro": str(exc)}), 400
+    except Exception:
+        db.rollback()
+        current_app.logger.exception("Falha ao iniciar pagamento PWA.")
+        return jsonify({"ok": False, "erro": "Nao foi possivel iniciar o pagamento."}), 500
+    finally:
+        db.close()
+
+    return jsonify({"ok": True, "pagamento": {
+        "pedido_id": pedido["id"],
+        "codigo": pedido["codigo"],
+        "provedor": provider,
+        "metodo": method,
+        "url": created["url"],
+        "external_id": created.get("external_id", ""),
+        "pix": created.get("pix", ""),
+    }})
+
+
+@cliente_api_bp.route("/pedidos/<int:pedido_id>/status-pagamento", methods=["GET"])
+def status_pagamento(pedido_id):
+    """Consulta o status de um pagamento online antecipado."""
+    customer_id = _require_client_login()
+    empresa_id = session.get("customer_empresa_id")
+    if not empresa_id:
+        abort(400, "Cliente sem empresa vinculada.")
+
+    db = _get_tenant_conn(empresa_id)
+    try:
+        pedido = db.execute(
+            "SELECT id, codigo, status, forma_pagamento_prevista, payment_provider, payment_external_id, payment_status FROM pedidos_pwa "
+            "WHERE id=? AND cliente_id=?", (pedido_id, customer_id)
+        ).fetchone()
+        if not pedido:
+            abort(404, "Pedido nao encontrado.")
+
+        pagamento = None
+        if pedido["payment_provider"]:
+            pagamento = {
+                "status": pedido["payment_status"],
+                "external_id": pedido["payment_external_id"],
+                "provider": pedido["payment_provider"],
+            }
+
+    finally:
+        db.close()
+
+    return jsonify({"ok": True, "pedido": {
+        "id": pedido["id"], "codigo": pedido["codigo"], "status": pedido["status"],
+        "pagamento": pagamento,
+    }})
+
+
+@cliente_api_bp.route("/cupons/validar", methods=["POST"])
+def validar_cupom():
+    """Valida um cupom de desconto para a empresa do cliente."""
+    customer_id = _require_client_login()
+    empresa_id = session.get("customer_empresa_id")
+    if not empresa_id:
+        abort(400, "Cliente sem empresa vinculada.")
+
+    data = request.get_json(silent=True) or {}
+    codigo = str(data.get("codigo", "")).strip().upper()
+    if not codigo:
+        return jsonify({"ok": False, "erro": "Informe o codigo do cupom."}), 400
+
+    db = _get_tenant_conn(empresa_id)
+    try:
+        cupom = db.execute(
+            "SELECT * FROM cupons WHERE codigo=? AND ativo=1", (codigo,)
+        ).fetchone()
+        if not cupom:
+            return jsonify({"ok": False, "erro": "Cupom invalido ou nao encontrado."}), 404
+
+        # Valida periodo
+        agora = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        if cupom["valido_de"] and agora < cupom["valido_de"]:
+            return jsonify({"ok": False, "erro": "Cupom ainda nao esta valido."}), 400
+        if cupom["valido_ate"] and agora > cupom["valido_ate"]:
+            return jsonify({"ok": False, "erro": "Cupom expirado."}), 400
+
+        # Valida uso maximo
+        if cupom["uso_atual"] >= cupom["uso_maximo"]:
+            return jsonify({"ok": False, "erro": "Cupom esgotado."}), 400
+
+        desconto = 0
+        if cupom["tipo"] == "PERCENTUAL":
+            desconto = cupom["percentual"]
+        else:
+            desconto = cupom["valor_cents"]
+
+        return jsonify({"ok": True, "cupom": {
+            "codigo": cupom["codigo"],
+            "tipo": cupom["tipo"],
+            "desconto": desconto,
+        }})
+    finally:
+        db.close()
+@cliente_api_bp.route("/pedidos/<int:pedido_id>/avaliacao", methods=["POST"])
+def avaliar_pedido(pedido_id):
+    """Avalia um pedido entregue com estrelas e comentario."""
+    customer_id = _require_client_login()
+    empresa_id = session.get("customer_empresa_id")
+    if not empresa_id:
+        abort(400, "Cliente sem empresa vinculada.")
+
+    data = request.get_json(silent=True) or {}
+    estrelas = int(data.get("estrelas", 0))
+    comentario = str(data.get("comentario", "")).strip()[:1000]
+
+    if estrelas < 1 or estrelas > 5:
+        return jsonify({"ok": False, "erro": "Informe uma avaliacao de 1 a 5 estrelas."}), 400
+
+    db = _get_tenant_conn(empresa_id)
+    try:
+        db.execute("BEGIN IMMEDIATE")
+        pedido = db.execute(
+            "SELECT id, status FROM pedidos_pwa WHERE id=? AND cliente_id=?",
+            (pedido_id, customer_id),
+        ).fetchone()
+        if not pedido:
+            db.rollback()
+            abort(404, "Pedido nao encontrado.")
+        if pedido["status"] != "ENTREGUE":
+            db.rollback()
+            return jsonify({"ok": False, "erro": "So e possivel avaliar pedidos entregues."}), 400
+
+        db.execute(
+            "INSERT INTO avaliacoes_pedido(pedido_id, cliente_id, estrelas, comentario) "
+            "VALUES(?,?,?,?)",
+            (pedido_id, customer_id, estrelas, comentario),
+        )
+        db.commit()
+        write_audit(customer_id, empresa_id, "PWA_AVALIACAO_PEDIDO",
+                    f"pedido={pedido_id}; estrelas={estrelas}")
+    except sqlite3.IntegrityError:
+        db.rollback()
+        return jsonify({"ok": False, "erro": "Voce ja avaliou este pedido."}), 409
+    except Exception:
+        db.rollback()
+        current_app.logger.exception("Falha ao avaliar pedido PWA.")
+        return jsonify({"ok": False, "erro": "Nao foi possivel avaliar o pedido."}), 500
+    finally:
+        db.close()
+
+    return jsonify({"ok": True, "mensagem": "Avaliacao registrada com sucesso."})
+
+
+@cliente_api_bp.route("/pedidos/<int:pedido_id>/recomprar", methods=["POST"])
+def recomprar_pedido(pedido_id):
+    """Replica os itens de um pedido anterior para o carrinho (via resposta JSON)."""
+    customer_id = _require_client_login()
+    empresa_id = session.get("customer_empresa_id")
+    if not empresa_id:
+        abort(400, "Cliente sem empresa vinculada.")
+
+    db = _get_tenant_conn(empresa_id)
+    try:
+        itens = db.execute(
+            "SELECT i.produto_id, i.produto_nome, i.qty, i.preco_unitario_cents "
+            "FROM itens_pedido_pwa i "
+            "JOIN pedidos_pwa p ON p.id=i.pedido_id "
+            "WHERE p.id=? AND p.cliente_id=?",
+            (pedido_id, customer_id),
+        ).fetchall()
+    finally:
+        db.close()
+
+    if not itens:
+        return jsonify({"ok": False, "erro": "Pedido nao possui itens para recompra."}), 400
+
+    return jsonify({"ok": True, "itens": [
+        {"produto_id": i["produto_id"], "nome": i["produto_nome"],
+         "qty": i["qty"], "preco_unitario_cents": i["preco_unitario_cents"]}
+        for i in itens
+    ]})
+
+
+from datetime import datetime

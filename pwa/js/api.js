@@ -64,7 +64,7 @@ async function listarProdutos(empresaId) {
 }
 
 // ----- Pedidos -----
-async function criarPedido(itens, formaPagamento, endereco, observacoes = "") {
+async function criarPedido(itens, formaPagamento, endereco, observacoes = "", cupomCodigo = "", cupomDescontoCents = 0) {
   return apiRequest("/pedidos", {
     method: "POST",
     body: JSON.stringify({
@@ -72,6 +72,8 @@ async function criarPedido(itens, formaPagamento, endereco, observacoes = "") {
       forma_pagamento_prevista: formaPagamento,
       endereco_entrega: endereco,
       observacoes,
+      cupom_codigo: cupomCodigo,
+      cupom_desconto_cents: cupomDescontoCents,
     }),
   });
 }
@@ -82,4 +84,28 @@ async function listarMeusPedidos() {
 
 async function obterPedido(pedidoId) {
   return apiRequest(`/pedidos/${encodeURIComponent(pedidoId)}`);
+}
+
+async function statusPagamento(pedidoId) {
+  return apiRequest(`/pedidos/${encodeURIComponent(pedidoId)}/status-pagamento`);
+}
+
+async function validarCupom(codigo) {
+  return apiRequest("/cupons/validar", {
+    method: "POST",
+    body: JSON.stringify({ codigo }),
+  });
+}
+
+async function avaliacaoPedido(pedidoId, estrelas, comentario) {
+  return apiRequest(`/pedidos/${encodeURIComponent(pedidoId)}/avaliacao`, {
+    method: "POST",
+    body: JSON.stringify({ estrelas, comentario }),
+  });
+}
+
+async function recompraPedido(pedidoId) {
+  return apiRequest(`/pedidos/${encodeURIComponent(pedidoId)}/recomprar`, {
+    method: "POST",
+  });
 }

@@ -201,12 +201,28 @@ CREATE TABLE IF NOT EXISTS pedidos_pwa (
  total_cents INTEGER NOT NULL CHECK(total_cents>0),
  forma_pagamento_prevista TEXT NOT NULL DEFAULT '', endereco_entrega TEXT NOT NULL DEFAULT '',
  observacoes TEXT NOT NULL DEFAULT '', criado_em TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
- atualizado_em TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+ atualizado_em TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ payment_provider TEXT, payment_external_id TEXT, payment_status TEXT DEFAULT 'PENDING'
 );
 CREATE TABLE IF NOT EXISTS itens_pedido_pwa (
  id INTEGER PRIMARY KEY, pedido_id INTEGER NOT NULL REFERENCES pedidos_pwa(id) ON DELETE CASCADE,
  produto_id INTEGER NOT NULL, produto_nome TEXT NOT NULL, qty INTEGER NOT NULL,
  preco_unitario_cents INTEGER NOT NULL, linha_total_cents INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS cupons (
+ id INTEGER PRIMARY KEY, codigo TEXT NOT NULL UNIQUE, tipo TEXT NOT NULL DEFAULT 'DESCONTO',
+ valor_cents INTEGER NOT NULL DEFAULT 0 CHECK(valor_cents>=0),
+ percentual INTEGER NOT NULL DEFAULT 0 CHECK(percentual>=0 AND percentual<=100),
+ uso_maximo INTEGER NOT NULL DEFAULT 1 CHECK(uso_maximo>=1),
+ uso_atual INTEGER NOT NULL DEFAULT 0 CHECK(uso_atual>=0),
+ valido_de TEXT, valido_ate TEXT, ativo INTEGER NOT NULL DEFAULT 1,
+ criado_em TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS avaliacoes_pedido (
+ id INTEGER PRIMARY KEY, pedido_id INTEGER NOT NULL REFERENCES pedidos_pwa(id) ON DELETE CASCADE,
+ cliente_id INTEGER NOT NULL, estrelas INTEGER NOT NULL CHECK(estrelas>=1 AND estrelas<=5),
+ comentario TEXT NOT NULL DEFAULT '', criado_em TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ UNIQUE(pedido_id, cliente_id)
 );
 CREATE TRIGGER IF NOT EXISTS products_stock_integer_insert
 BEFORE INSERT ON products
@@ -540,7 +556,7 @@ def migrate_tenants(app):
                 conn.commit()
             # Garante tabelas PWA em bancos existentes com backup de seguranca
             # (clientes_pwa esta no master; so pedidos e itens ficam no tenant)
-            pwa_tables = ("pedidos_pwa", "itens_pedido_pwa")
+            pwa_tables = ("pedidos_pwa", "itens_pedido_pwa", "cupons", "avaliacoes_pedido")
             missing_pwa = [t for t in pwa_tables if t not in existing_tables]
             if missing_pwa:
                 conn.commit()
@@ -556,6 +572,12 @@ def migrate_tenants(app):
             conn.executescript(TENANT_SCHEMA)
             _ensure_payment_columns(conn)
             _ensure_checkout_columns(conn)
+            # Garante colunas de pagamento online em pedidos_pwa existentes
+            _ensure_columns(conn, "pedidos_pwa", (
+                ("payment_provider", "TEXT"),
+                ("payment_external_id", "TEXT"),
+                ("payment_status", "TEXT DEFAULT 'PENDING'"),
+            ))
             if missing_order_tables or missing_checkout_order:
                 changes = []
                 if missing_order_tables:

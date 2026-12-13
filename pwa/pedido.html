@@ -50,6 +50,12 @@
     <span id="totalPedido">R$ 0,00</span>
   </div>
 
+  <div id="infoCupom" style="display:none; margin-top: 1rem;">
+    <div class="alert alert-success">
+      <strong>Cupom aplicado:</strong> <span id="textoCupom"></span>
+    </div>
+  </div>
+
   <button class="btn-plift mt-4" id="btnConfirmar">Confirmar pedido</button>
 </div>
 
@@ -62,15 +68,19 @@ if (!cliente) {
   window.location.href = "/pwa/index.html";
 }
 
+// Lê desconto do cupom salvo pelo carrinho
+const descontoCupom = parseInt(localStorage.getItem("plift_desconto_cupom") || "0", 10);
+const codigoCupom = localStorage.getItem("plift_codigo_cupom") || "";
+
 document.getElementById("enderecoEntrega").value = cliente.endereco_entrega || "";
 
 const itens = obterCarrinho();
 const container = document.getElementById("resumoItens");
-let total = 0;
+let subtotal = 0;
 let html = "";
 for (const item of itens) {
   const linha = item.preco_unitario_cents * item.qty;
-  total += linha;
+  subtotal += linha;
   html += `
     <div class="order-item">
       <div>
@@ -82,7 +92,16 @@ for (const item of itens) {
   `;
 }
 container.innerHTML = html;
+
+const desconto = Math.min(descontoCupom, subtotal);
+const total = subtotal - desconto;
+
 document.getElementById("totalPedido").textContent = fmtCents(total);
+
+if (desconto > 0) {
+  document.getElementById("infoCupom").style.display = "block";
+  document.getElementById("textoCupom").textContent = `${codigoCupom} - ${fmtCents(desconto)} de desconto`;
+}
 
 document.getElementById("btnConfirmar").addEventListener("click", async () => {
   const endereco = document.getElementById("enderecoEntrega").value.trim();
@@ -99,8 +118,10 @@ document.getElementById("btnConfirmar").addEventListener("click", async () => {
   btn.textContent = "Processando...";
 
   try {
-    const dados = await criarPedido(itensCarrinhoParaAPI(), forma, endereco, obs);
+    const dados = await criarPedido(itensCarrinhoParaAPI(), forma, endereco, obs, codigoCupom, desconto);
     limparCarrinho();
+    localStorage.removeItem("plift_desconto_cupom");
+    localStorage.removeItem("plift_codigo_cupom");
     mostrarAlerta("alerta", "success", `Pedido ${dados.pedido.codigo} criado com sucesso!`);
     setTimeout(() => {
       window.location.href = "/pwa/meus-pedidos.html";

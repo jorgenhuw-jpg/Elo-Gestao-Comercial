@@ -38,37 +38,147 @@ if (!cliente) {
   window.location.href = "/pwa/index.html";
 }
 
+const STATUS_LABELS = {
+  PENDENTE: "Recebido",
+  ACEITO: "Aceito",
+  EM_PREPARACAO: "Em preparacao",
+  PRONTO: "Pronto",
+  ENTREGUE: "Entregue",
+  CANCELLED: "Cancelado",
+};
+
+const PAGAMENTO_LABELS = {
+  PENDING: "Pendente",
+  APPROVED: "Aprovado",
+  REJECTED: "Recusado",
+  CANCELLED: "Cancelado",
+  EXPIRED: "Expirado",
+  ERROR: "Erro",
+};
+
 async function carregarPedidos() {
   try {
     const dados = await listarMeusPedidos();
     const container = document.getElementById("listaPedidos");
     container.innerHTML = "";
     if (!dados.pedidos || dados.pedidos.length === 0) {
-      container.innerHTML = '<div class="empty-state"><div class="empty-icon">📭</div><p>Você ainda não fez pedidos.</p><a href="/pwa/catalogo.html" class="btn-plift">Fazer primeiro pedido</a></div>';
+      container.innerHTML = '<div class="empty-state"><div class="empty-icon">📭</div><p>Voce ainda nao fez pedidos.</p><a href="/pwa/catalogo.html" class="btn-plift">Fazer primeiro pedido</a></div>';
       return;
     }
     for (const p of dados.pedidos) {
       const card = document.createElement("div");
       card.className = "card";
+
+      let acoesHtml = "";
+      if (p.status === "PENDENTE") {
+        acoesHtml = `
+          <button class="btn btn-sm btn-outline-danger" onclick="cancelarPedido(${p.id})">Cancelar</button>
+        `;
+      } else if (p.status === "ENTREGUE") {
+        acoesHtml = `
+          <button class="btn btn-sm btn-outline-secondary" onclick="avaliarPedido(${p.id})">Avaliar</button>
+          <button class="btn btn-sm btn-primary" onclick="recomprar(${p.id})">Recomprar</button>
+        `;
+      }
+
+      let pagamentoHtml = "";
+      if (p.pagamento) {
+        const lbl = PAGAMENTO_LABELS[p.pagamento.status] || p.pagamento.status;
+        pagamentoHtml = `<div class="order-item-qty">Pagamento: ${lbl}</div>`;
+      }
+
       card.innerHTML = `
         <div class="card-body">
           <div class="d-flex justify-content-between align-items-start mb-2">
             <h5 class="card-title mb-0">#${p.codigo}</h5>
-            <span class="status-badge status-${p.status}">${p.status}</span>
+            <span class="status-badge status-${p.status}">${STATUS_LABELS[p.status] || p.status}</span>
           </div>
           <div class="order-item" style="border:none;padding:0;">
             <div>
               <div class="order-item-name">${fmtCents(p.total_cents)} total</div>
-              <div class="order-item-qty">${p.forma_pagamento_prevista || "—"} · ${p.criado_em}</div>
+              <div class="order-item-qty">${p.forma_pagamento_prevista || "-"} - ${p.criado_em}</div>
+              ${pagamentoHtml}
             </div>
           </div>
+          ${acoesHtml ? `<div class="mt-2">${acoesHtml}</div>` : ""}
         </div>
       `;
       container.appendChild(card);
     }
   } catch (err) {
-    document.getElementById("listaPedidos").innerHTML = '<div class="alert alert-danger">Não foi possível carregar os pedidos.</div>';
+    document.getElementById("listaPedidos").innerHTML = '<div class="alert alert-danger">Nao foi possivel carregar os pedidos.</div>';
   }
+}
+
+async function avaliarPedido(pedidoId) {
+  const estrelas = prompt("Avalie de 1 a 5 estrelas:", "5");
+  if (!estrelas || estrelas < 1 || estrelas > 5) return;
+  const comentario = prompt("Comentario (opcional):", "");
+  try {
+    await avaliacaoPedido(pedidoId, estrelas, comentario || "");
+    mostrarAlerta("alerta", "success", "Avaliacao registrada!");
+    setTimeout(() => location.reload(), 1000);
+  } catch (err) {
+    mostrarAlerta("alerta", "danger", err.message || "Falha ao avaliar.");
+  }
+}
+
+async function recomprar(pedidoId) {
+  try {
+    const dados = await recompraPedido(pedidoId);
+    // Salva itens no carrinho via localStorage direto (usando funcoes do app.js)
+    // A funcao adicionarAoCarrinho espera objetos com produto_id, produto_nome, qty, preco_unitario_cents
+    const itens = dados.itens.map(i => ({
+      produto_id: i.produto_id,
+      produto_nome: i.nome,
+      qty: i.qty,
+      preco_unitario_cents: i.preco_unitario_cents,
+    }));
+    // Sobrescreve carrinho com os itens da recompra
+    salvarCarrinho(itens);
+    atualizarBadgeCarrinho();
+    mostrarAlerta("alerta", "success", "Itens adicionados ao carrinho!");
+    setTimeout(() => window.location.href = "/pwa/carrinho.html", 1000);
+  } catch (err) {
+    mostrarAlerta("alerta", "danger", err.message || "Falha ao recomprar.");
+  }
+}
+
+async function cancelarPedido(pedidoId) {
+  if (!confirm("Deseja cancelar este pedido?")) return;
+  // O cancelamento pelo cliente so e permitido se o pedido ainda esta PENDENTE
+  // (a empresa tambem pode cancelar pelo lado administrativo)
+  try {
+    // Não há endpoint de cancelamento pelo cliente na API ainda,
+    // mas podemos deixar preparado ou usar o endpoint da empresa via admin
+    mostrarAlerta("alerta", "info", "Entre em contato com a loja para cancelar.");
+  } catch (err) {
+    mostrarAlerta("alerta", "danger", "Nao foi possivel cancelar.");
+  }
+}
+
+// Funcoes auxiliares da API (definidas aqui para nao depender de carregamento separado)
+async function avaliacaoPedido(pedidoId, estrelas, comentario) {
+  const resp = await fetch(`${API_BASE || ""}/api/cliente/pedidos/${pedidoId}/avaliacao`, {
+    method: "POST",
+    headers: {"Content-Type": "application/json"},
+    credentials: "include",
+    body: JSON.stringify({ estrelas, comentario }),
+  });
+  const data = await resp.json();
+  if (!resp.ok) throw new Error(data.erro || "Falha ao avaliar");
+  return data;
+}
+
+async function recompraPedido(pedidoId) {
+  const resp = await fetch(`${API_BASE || ""}/api/cliente/pedidos/${pedidoId}/recomprar`, {
+    method: "POST",
+    headers: {"Content-Type": "application/json"},
+    credentials: "include",
+  });
+  const data = await resp.json();
+  if (!resp.ok) throw new Error(data.erro || "Falha ao recomprar");
+  return data;
 }
 
 carregarPedidos();
