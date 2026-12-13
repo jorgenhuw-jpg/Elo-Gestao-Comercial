@@ -52,7 +52,10 @@ CREATE TABLE IF NOT EXISTS clientes_pwa (
  senha_hash TEXT NOT NULL, cpf_cnpj TEXT NOT NULL DEFAULT '',
  telefone TEXT NOT NULL DEFAULT '', endereco_entrega TEXT NOT NULL DEFAULT '',
  empresa_id INTEGER REFERENCES companies(id), ativo INTEGER NOT NULL DEFAULT 1,
- criado_em TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+ criado_em TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ totp_secret TEXT, totp_enabled INTEGER NOT NULL DEFAULT 0,
+ totp_recovery_hashes TEXT,
+ lgpd_consent INTEGER NOT NULL DEFAULT 0, lgpd_consent_at TEXT
 );
 """
 
@@ -442,6 +445,30 @@ def init_master(app):
                 "INSERT INTO audit_log(user_id,company_id,action,detail) VALUES(NULL,NULL,?,?)",
                 ("COMPANY_PWA_PEDIDOS_MIGRATION",
                  f"Coluna incluida: pwa_pedidos_ativo. Copia anterior: {backup_name}"),
+            )
+        # Garante colunas TOTP e LGPD em clientes_pwa (banco master existente)
+        existing_clientes = {row["name"] for row in conn.execute("PRAGMA table_info(clientes_pwa)")}
+        missing_cliente_cols = []
+        for col_name, col_def in (
+            ("totp_secret", "TEXT"),
+            ("totp_enabled", "INTEGER NOT NULL DEFAULT 0"),
+            ("totp_recovery_hashes", "TEXT"),
+            ("lgpd_consent", "INTEGER NOT NULL DEFAULT 0"),
+            ("lgpd_consent_at", "TEXT"),
+        ):
+            if col_name not in existing_clientes:
+                missing_cliente_cols.append(col_name)
+                conn.execute(f"ALTER TABLE clientes_pwa ADD COLUMN {col_name} {col_def}")
+        if missing_cliente_cols:
+            if backup_name is None:
+                conn.commit()
+                backup_name = _backup_master(
+                    conn, app.config["MASTER_DB"], "pre-pwa-totp-lgpd"
+                )
+            conn.execute(
+                "INSERT INTO audit_log(user_id,company_id,action,detail) VALUES(NULL,NULL,?,?)",
+                ("CLIENTE_PWA_TOTP_LGPD_MIGRATION",
+                 f"Colunas incluidas: {', '.join(missing_cliente_cols)}. Copia anterior: {backup_name}"),
             )
         _ensure_columns(conn, "auth_sessions", (("last_seen", "REAL"),))
         conn.commit()
