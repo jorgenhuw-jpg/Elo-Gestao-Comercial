@@ -1,0 +1,128 @@
+:root {
+  --plift-primary: #0d6efd;
+  --plift-dark: #0a58ca;
+  --plift-success: #198754;
+  --plift-danger: #dc3545;
+  --plift-warning: #ffc107;
+  --plift-bg: #f8f9fa;
+  --plift-card: #ffffff;
+  --plift-text: #212529;
+  --plift-muted: #6c757d;
+}
+
+* { box-sizing: border-box; }
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  background: var(--plift-bg);
+  color: var(--plift-text);
+  margin: 0;
+}
+
+.app-header {
+  background: var(--plift-primary);
+  color: #fff;
+  padding: 1rem;
+  text-align: center;
+  font-weight: 700;
+  font-size: 1.25rem;
+  position: sticky;
+  top: 0;
+  z-index: 100;
+  box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+}
+
+.app-header a { color: #fff; text-decoration: none; }
+
+.container { max-width: 600px; margin: 0 auto; padding: 1rem; }
+
+.card {
+  background: var(--plift-card);
+  border: 1px solid #dee2e6;
+  border-radius: 0.75rem;
+  padding: 1.25rem;
+  margin-bottom: 1rem;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+}
+
+.btn-plift {
+  background: var(--plift-primary);
+  color: #fff;
+  border: none;
+  padding: 0.75rem 1.5rem;
+  border-radius: 0.5rem;
+  font-weight: 600;
+  width: 100%;
+  cursor: pointer;
+}
+.btn-plift:hover { background: var(--plift-dark); }
+.btn-plift:disabled { opacity: 0.65; cursor: not-allowed; }
+
+.form-group { margin-bottom: 1rem; }
+.form-label { display: block; margin-bottom: 0.4rem; font-weight: 600; font-size: 0.9rem; }
+.form-control {
+  width: 100%; padding: 0.6rem; border: 1px solid #ced4da; border-radius: 0.5rem;
+  font-size: 1rem;
+}
+.form-control:focus { outline: none; border-color: var(--plift-primary); }
+
+.alert { padding: 0.75rem 1rem; border-radius: 0.5rem; margin-bottom: 1rem; font-size: 0.9rem; }
+.alert-danger { background: #f8d7da; color: #842029; border: 1px solid #f5c2c7; }
+.alert-success { background: #d1e7dd; color: #0f5132; border: 1px solid #badbcc; }
+.alert-info { background: #cff4fc; color: #055160; border: 1px solid #b6effb; }
+.alert-warning { background: #fff3cd; color: #664d00; border: 1px solid #ffecb5; }
+
+.product-card {
+  display: flex; gap: 0.75rem; align-items: center; padding: 0.75rem;
+  border: 1px solid #dee2e6; border-radius: 0.5rem; margin-bottom: 0.5rem;
+  background: #fff;
+}
+.product-info { flex: 1; }
+.product-name { font-weight: 600; margin: 0 0 0.25rem 0; }
+.product-price { color: var(--plift-success); font-weight: 700; margin: 0; }
+.product-stock { font-size: 0.8rem; color: var(--plift-muted); margin: 0; }
+
+.order-item {
+  display: flex; justify-content: space-between; align-items: center;
+  padding: 0.75rem 0; border-bottom: 1px solid #dee2e6;
+}
+.order-item:last-child { border-bottom: none; }
+.order-item-name { font-weight: 600; }
+.order-item-qty { color: var(--plift-muted); }
+.order-item-total { font-weight: 700; }
+
+.total-row {
+  display: flex; justify-content: space-between; font-weight: 700; font-size: 1.1rem;
+  margin-top: 1rem; padding-top: 0.75rem; border-top: 2px solid #dee2e6;
+}
+
+.status-badge {
+  display: inline-block; padding: 0.25rem 0.6rem; border-radius: 1rem; font-size: 0.8rem; font-weight: 600;
+}
+.status-PENDENTE { background: #fff3cd; color: #664d00; }
+.status-ACEITO { background: #cff4fc; color: #055160; }
+.status-EM_PREPARACAO { background: #e2e3e5; color: #41484b; }
+.status-PRONTO { background: #d1e7dd; color: #0f5132; }
+.status-ENTREGUE { background: #d1e7dd; color: #0f5132; }
+.status-CANCELLED { background: #f8d7da; color: #842029; }
+
+.nav-bottom {
+  position: fixed; bottom: 0; left: 0; right: 0;
+  background: #fff; border-top: 1px solid #dee2e6;
+  display: flex; justify-content: space-around; padding: 0.5rem 0; z-index: 200;
+}
+.nav-bottom a {
+  color: var(--plift-muted); text-decoration: none; font-size: 0.75rem;
+  display: flex; flex-direction: column; align-items: center;
+}
+.nav-bottom a.active { color: var(--plift-primary); }
+
+.icon { font-size: 1.5rem; }
+
+.empty-state { text-align:center; padding: 2rem; color: var(--plift-muted); }
+.empty-icon { font-size: 3rem; margin-bottom: 1rem; }
+
+@media (max-width: 576px) {
+  .container { padding: 0.75rem; }
+  .card { padding: 1rem; }
+}
+</style>

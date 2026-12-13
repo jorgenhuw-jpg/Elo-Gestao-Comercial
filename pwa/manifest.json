@@ -1,0 +1,19 @@
+{
+  "name": "Plift Sys - Pedidos do Cliente",
+  "short_name": "Plift Pedidos",
+  "description": "Faça pedidos pela loja através do aplicativo web progressivo do Plift Sys.",
+  "start_url": "/pwa/index.html",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#0d6efd",
+  "orientation": "portrait",
+  "scope": "/pwa/",
+  "icons": [
+    {
+      "src": "/pwa/icons/icon.svg",
+      "sizes": "72x72 96x96 128x128 144x144 152x152 192x192 384x384 512x512",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

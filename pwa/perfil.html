@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Perfil · Plift Sys</title>
+<link rel="manifest" href="/pwa/manifest.json">
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-sRIl4kxILFvY47J16cr9ZwB07vP4J8+LH7qKQnuqkuIAvNWLzeN8tE5YBujZqJLB" crossorigin="anonymous">
+<link href="/pwa/css/style.css" rel="stylesheet">
+</head>
+<body>
+<div class="app-header">
+  <a href="/pwa/meus-pedidos.html" style="color:#fff;text-decoration:none;">← Pedidos</a>
+  Perfil
+</div>
+
+<div class="container">
+  <div id="alerta"></div>
+
+  <div class="card">
+    <h2>Meus dados</h2>
+    <div class="form-group">
+      <label class="form-label">Nome</label>
+      <input class="form-control" id="perfilNome" readonly>
+    </div>
+    <div class="form-group">
+      <label class="form-label">E-mail</label>
+      <input class="form-control" id="perfilEmail" readonly>
+    </div>
+    <div class="form-group">
+      <label class="form-label">CPF/CNPJ</label>
+      <input class="form-control" id="perfilDocumento" readonly>
+    </div>
+    <div class="form-group">
+      <label class="form-label">Telefone</label>
+      <input class="form-control" id="perfilTelefone" readonly>
+    </div>
+    <div class="form-group">
+      <label class="form-label">Endereço de entrega</label>
+      <input class="form-control" id="perfilEndereco" readonly>
+    </div>
+  </div>
+
+  <button class="btn btn-plift mt-4" id="btnSair">Sair da conta</button>
+</div>
+
+<script src="/pwa/js/auth.js"></script>
+<script src="/pwa/js/app.js"></script>
+<script>
+const cliente = obterCliente();
+if (!cliente) {
+  window.location.href = "/pwa/index.html";
+}
+
+document.getElementById("perfilNome").value = cliente.nome || "";
+document.getElementById("perfilEmail").value = cliente.email || "";
+document.getElementById("perfilDocumento").value = cliente.cpf_cnpj || "—";
+document.getElementById("perfilTelefone").value = cliente.telefone || "—";
+document.getElementById("perfilEndereco").value = cliente.endereco_entrega || "—";
+
+document.getElementById("btnSair").addEventListener("click", async () => {
+  try {
+    await logoutCliente();
+  } catch (e) {
+    // ignora erro de rede no logout
+  }
+  limparCliente();
+  window.location.href = "/pwa/index.html";
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Escolher loja · Plift Sys</title>
+<link rel="manifest" href="/pwa/manifest.json">
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-sRIl4kxILFvY47J16cr9ZwB07vP4J8+LH7qKQnuqkuIAvNWLzeN8tE5YBujZqJLB" crossorigin="anonymous">
+<link href="/pwa/css/style.css" rel="stylesheet">
+</head>
+<body>
+<div class="app-header">
+  <a href="/pwa/index.html" style="color:#fff;text-decoration:none;">← Voltar</a>
+  Escolher loja
+</div>
+
+<div class="container">
+  <div id="alerta"></div>
+
+  <h2>Lojas disponíveis</h2>
+  <p class="text-muted">Selecione a loja onde deseja fazer seu pedido.</p>
+
+  <div id="listaLojas">
+    <div class="text-muted">Carregando lojas...</div>
+  </div>
+
+  <div class="mt-4 text-center">
+    <a href="/pwa/index.html" class="btn btn-outline-secondary">Sair da conta</a>
+  </div>
+</div>
+
+<script src="/pwa/js/api.js"></script>
+<script src="/pwa/js/auth.js"></script>
+<script src="/pwa/js/app.js"></script>
+<script>
+async function carregarLojas() {
+  try {
+    const dados = await listarLojas();
+    const container = document.getElementById("listaLojas");
+    container.innerHTML = "";
+    if (!dados.lojas || dados.lojas.length === 0) {
+      container.innerHTML = '<div class="alert alert-info">Nenhuma loja com PWA habilitado no momento.</div>';
+      return;
+    }
+    for (const loja of dados.lojas) {
+      const card = document.createElement("div");
+      card.className = "card";
+      card.innerHTML = `
+        <div class="card-body">
+          <h5 class="card-title">${loja.nome}</h5>
+          <p class="card-text text-muted small">CNPJ/CPF: ${loja.documento || "—"}</p>
+          <button class="btn-plift" onclick="selecionarLoja(${loja.id}, '${loja.db_key}')">Acessar esta loja</button>
+        </div>
+      `;
+      container.appendChild(card);
+    }
+  } catch (err) {
+    mostrarAlerta("alerta", "danger", "Não foi possível carregar as lojas.");
+  }
+}
+
+function selecionarLoja(empresaId, dbKey) {
+  localStorage.setItem("plift_empresa_id", empresaId);
+  localStorage.setItem("plift_db_key", dbKey);
+  window.location.href = "/pwa/catalogo.html";
+}
+
+carregarLojas();
+</script>
+</body>
+</html>
