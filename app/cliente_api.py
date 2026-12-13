@@ -6,6 +6,7 @@ Endpoints usados pelo aplicativo web progressivo do cliente:
 """
 import hashlib
 import hmac
+import json
 import re
 import secrets
 import sqlite3
