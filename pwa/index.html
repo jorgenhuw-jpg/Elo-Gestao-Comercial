@@ -3,266 +3,77 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>Entrar · Plift Sys</title>
+<title>Entrar - Plift Sys</title>
 <link rel="manifest" href="/pwa/manifest.json">
 <style>
-* { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg: #050708;
+    --panel: #0f1518;
+    --ink: #edf0ef;
+    --sub: #a0a8a9;
+    --edge: #273034;
+    --accent: #ff6338;
+    --radius: 16px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; width: 100%; background: var(--bg); color: var(--ink); font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; overflow-x: hidden; }
+  body { display: flex; align-items: center; justify-content: center; padding: 24px 16px; position: relative; }
 
-html, body {
-  height: 100%;
-  width: 100%;
-  background: #050708;
-  color: #edf0ef;
-  font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-  overflow-x: hidden;
-}
+  .bg-circuit {
+    position: fixed; inset: 0; z-index: 0;
+    background-image: linear-gradient(rgba(255,99,56,0.03) 1px, transparent 1px), linear-gradient(90deg, rgba(255,99,56,0.03) 1px, transparent 1px);
+    background-size: 30px 30px; mask-image: radial-gradient(circle at 50% 50%, #000 60%, transparent 100%); pointer-events: none;
+  }
+  .bg-glow {
+    position: fixed; top: 50%; left: 50%; width: 60vw; height: 60vw; max-width: 700px; max-height: 700px;
+    background: radial-gradient(circle, rgba(255,99,56,0.15) 0%, rgba(255,99,56,0.05) 40%, transparent 70%);
+    z-index: 0; pointer-events: none; filter: blur(40px); animation: pulse 6s ease-in-out infinite;
+  }
+  @keyframes pulse { 0%,100%{transform:translate(-50%,-50%)scale(1);opacity:0.6} 50%{transform:translate(-50%,-50%)scale(1.15);opacity:0.9} }
 
-body {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 40px 16px;
-  position: relative;
-}
+  .login-card {
+    position: relative; z-index: 1; width: 100%; max-width: 400px; padding: 40px 24px;
+    background: var(--bg); border: 1px solid var(--edge); border-radius: var(--radius);
+    box-shadow: 0 20px 60px rgba(0,0,0,0.6);
+  }
 
-/* Fundo com linhas geométricas sutis */
-.bg-circuit {
-  position: fixed;
-  inset: 0;
-  z-index: 0;
-  background-image:
-    linear-gradient(rgba(255,99,56,0.03) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(255,99,56,0.03) 1px, transparent 1px);
-  background-size: 30px 30px;
-  mask-image: radial-gradient(circle at 50% 50%, #000 60%, transparent 100%);
-  pointer-events: none;
-}
+  .brand { display: flex; align-items: center; gap: 12px; margin-bottom: 1.5rem; }
+  .brand .logo { width: 40px; height: 40px; }
+  .brand .logo path { fill: var(--accent); }
+  .brand-text h1 { font-size: 1.5rem; font-weight: 700; letter-spacing: -0.5px; color: var(--ink); }
+  .brand-text p { font-size: 0.95rem; color: var(--sub); margin-top: 0.25rem; }
 
-/* Brilho suave laranja queimado */
-.bg-glow {
-  position: fixed;
-  top: 50%;
-  left: 50%;
-  width: 60vw;
-  height: 60vw;
-  max-width: 700px;
-  max-height: 700px;
-  background: radial-gradient(circle, rgba(255,99,56,0.15) 0%, rgba(255,99,56,0.05) 40%, transparent 70%);
-  z-index: 0;
-  pointer-events: none;
-  filter: blur(40px);
-  animation: pulse 6s ease-in-out infinite;
-}
+  form { margin-top: 1.5rem; display: flex; flex-direction: column; gap: 1.1rem; }
 
-@keyframes pulse {
-  0%, 100% { transform: translate(-50%, -50%) scale(1); opacity: 0.6; }
-  50% { transform: translate(-50%, -50%) scale(1.15); opacity: 0.9; }
-}
+  .input-group { position: relative; width: 100%; }
+  .input-group label { display: block; font-size: 0.85rem; font-weight: 600; color: var(--sub); margin-bottom: 0.5rem; }
+  .input-group input { width: 100%; padding: 0.85rem 1rem; background: #0a0d10; border: 1px solid var(--edge); border-radius: 10px; color: var(--ink); font-size: 0.95rem; outline: none; transition: border-color 0.2s; }
+  .input-group input::placeholder { color: #6b7275; }
+  .input-group input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(255,99,56,0.1); }
 
-/* Card escuro elegante */
-.login-card {
-  position: relative;
-  z-index: 1;
-  width: 100%;
-  max-width: 400px;
-  padding: 40px 24px;
-  background: #0f1518;
-  border: 1px solid rgba(255,99,56,0.15);
-  border-radius: 24px;
-  box-shadow: 0 20px 60px rgba(0,0,0,0.6);
-}
+  .forgot { position: absolute; top: 1.15rem; right: 1rem; font-size: 0.8rem; color: var(--accent); text-decoration: none; }
+  .forgot:hover { text-decoration: underline; }
 
-.brand {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-bottom: 1.5rem;
-}
+  .remember { display: flex; align-items: center; gap: 0.6rem; margin-top: 0.2rem; }
+  .remember input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--accent); border: 1px solid var(--edge); background: #0a0d10; cursor: pointer; }
+  .remember label { font-size: 0.9rem; color: var(--sub); cursor: pointer; }
 
-.logo {
-  width: 40px;
-  height: 40px;
-}
+  .btn-signin { width: 100%; padding: 0.95rem 1rem; background: var(--accent); border: none; border-radius: 12px; color: #fff; font-size: 1rem; font-weight: 700; cursor: pointer; margin-top: 0.5rem; box-shadow: 0 0 20px rgba(255,99,56,0.35); transition: transform 0.15s, box-shadow 0.15s; }
+  .btn-signin:active { transform: scale(0.98); }
 
-.logo path {
-  fill: #ff6338;
-}
+  .or-divider { display: flex; align-items: center; gap: 0.8rem; margin: 1.5rem 0; font-size: 0.8rem; color: #6b7275; }
+  .or-divider::before,.or-divider::after { content:""; flex:1; height:1px; background: var(--edge); }
 
-.brand-text h1 {
-  font-size: 1.5rem;
-  font-weight: 700;
-  letter-spacing: -0.5px;
-  color: #edf0ef;
-}
+  .btn-google { width: 100%; padding: 0.95rem 1rem; background: #0a0d10; border: 1px solid var(--edge); border-radius: 12px; color: var(--ink); font-size: 1rem; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 0.8rem; cursor: pointer; transition: border-color 0.2s; }
+  .btn-google:hover { border-color: #404c30; }
+  .btn-google svg { width: 20px; height: 20px; }
 
-.brand-text p {
-  font-size: 0.95rem;
-  color: #a0a8a9;
-  margin-top: 0.25rem;
-}
+  .footer { margin-top: 1.5rem; text-align: center; font-size: 0.9rem; color: var(--sub); }
+  .footer span { color: #6b7275; }
+  .footer a { color: var(--accent); text-decoration: none; font-weight: 600; }
+  .footer a:hover { text-decoration: underline; }
 
-.login-card form {
-  display: flex;
-  flex-direction: column;
-  gap: 1.1rem;
-  margin-top: 1rem;
-}
-
-.input-group {
-  position: relative;
-}
-
-.input-group label {
-  display: block;
-  font-size: 0.85rem;
-  font-weight: 600;
-  color: #a0a8a9;
-  margin-bottom: 0.5rem;
-}
-
-.input-group input {
-  width: 100%;
-  padding: 0.85rem 1rem;
-  background: #0a0d10;
-  border: 1px solid #273034;
-  border-radius: 10px;
-  color: #edf0ef;
-  font-size: 0.95rem;
-  outline: none;
-  transition: border-color 0.2s;
-}
-
-.input-group input::placeholder {
-  color: #6b7275;
-}
-
-.input-group input:focus {
-  border-color: #ff6338;
-  box-shadow: 0 0 0 3px rgba(255,99,56,0.1);
-}
-
-.forgot {
-  position: absolute;
-  top: 1.15rem;
-  right: 1rem;
-  font-size: 0.8rem;
-  color: #ff6338;
-  text-decoration: none;
-}
-
-.forgot:hover {
-  text-decoration: underline;
-}
-
-.remember {
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
-  margin-top: 0.2rem;
-}
-
-.remember input[type="checkbox"] {
-  width: 18px;
-  height: 18px;
-  accent-color: #ff6338;
-  border: 1px solid #273034;
-  background: #0a0d10;
-  cursor: pointer;
-}
-
-.remember label {
-  font-size: 0.9rem;
-  color: #a0a8a9;
-  cursor: pointer;
-}
-
-.btn-signin {
-  width: 100%;
-  padding: 0.95rem 1rem;
-  background: #ff6338;
-  border: none;
-  border-radius: 12px;
-  color: #fff;
-  font-size: 1rem;
-  font-weight: 700;
-  cursor: pointer;
-  margin-top: 0.5rem;
-  box-shadow: 0 0 20px rgba(255,99,56,0.35);
-  transition: transform 0.15s, box-shadow 0.15s;
-}
-
-.btn-signin:active {
-  transform: scale(0.98);
-}
-
-.or-divider {
-  display: flex;
-  align-items: center;
-  gap: 0.8rem;
-  margin: 1.5rem 0;
-  font-size: 0.8rem;
-  color: #6b7275;
-}
-
-.or-divider::before,
-.or-divider::after {
-  content: "";
-  flex: 1;
-  height: 1px;
-  background: #273034;
-}
-
-.btn-google {
-  width: 100%;
-  padding: 0.95rem 1rem;
-  background: #0a0d10;
-  border: 1px solid #273034;
-  border-radius: 12px;
-  color: #edf0ef;
-  font-size: 1rem;
-  font-weight: 600;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.8rem;
-  cursor: pointer;
-  transition: border-color 0.2s;
-}
-
-.btn-google:hover {
-  border-color: #404c30;
-}
-
-.btn-google svg {
-  width: 20px;
-  height: 20px;
-}
-
-.footer {
-  margin-top: 1.5rem;
-  text-align: center;
-  font-size: 0.9rem;
-  color: #a0a8a9;
-}
-
-.footer span {
-  color: #6b7275;
-}
-
-.footer a {
-  color: #ff6338;
-  text-decoration: none;
-  font-weight: 600;
-}
-
-.footer a:hover {
-  text-decoration: underline;
-}
-
-@media (max-width: 480px) {
-  body { padding: 24px 16px; }
-  .login-card { padding: 32px 20px; }
-}
+  @media (max-width: 480px) { body { padding: 24px 16px; } .login-card { padding: 32px 20px; } }
 </style>
 </head>
 <body>
@@ -271,55 +82,26 @@ body {
 
   <div class="login-card">
     <div class="brand">
-      <svg class="logo" viewBox="0 0 24 24">
-        <path d="M12 2c-3 3-4 6-4 10v6l4 2 4-2v-6c0-4-1-7-4-10ZM8 14l-3 4 4-1M7 3l3 4-4-1M10 20l2 2 2-2"/>
-      </div>
-      <div class="brand-text">
-        <h1>Plift Sys</h1>
-        <p>Acesse sua conta</p>
-      </div>
+      <svg class="logo" viewBox="0 0 24 24"><path d="M12 2c-3 3-4 6-4 10v6l4 2 4-2v-6c0-4-1-7-4-10ZM8 14l-3 4 4-1M7 3l3 4-4-1M10 20l2 2 2-2"/></div>
+      <div class="brand-text"><h1>Plift Sys</h1><p>Acesse sua conta</p></div>
     </div>
 
     <form id="formLogin">
-      <div class="input-group">
-        <label for="loginEmail">Endereço de e-mail</label>
-        <input class="form-control" type="email" id="loginEmail" placeholder="name@example.com" required autofocus>
-      </div>
+      <div class="input-group"><label for="loginEmail">Endereço de e-mail</label><input class="form-control" type="email" id="loginEmail" placeholder="name@example.com" required autofocus></div>
+      <div class="input-group"><label for="loginSenha">Senha</label><input class="form-control" type="password" id="loginSenha" required minlength="12"><a href="#" class="forgot">Esqueci minha senha</a></div>
 
-      <div class="input-group">
-        <label for="loginSenha">Senha</label>
-        <input class="form-control" type="password" id="loginSenha" required minlength="12">
-        <a href="#" class="forgot">Esqueci minha senha</a>
-      </div>
-
-      <div class="remember">
-        <input type="checkbox" id="remember" checked>
-        <label for="remember">Lembrar-me</label>
-      </div>
+      <div class="remember"><input type="checkbox" id="remember" checked><label for="remember">Lembrar-me</label></div>
 
       <button class="btn-signin" type="submit">Entrar</button>
     </form>
 
-    <div class="or-divider">
-      <span>ou continuar com</span>
-    </div>
+    <div class="or-divider"><span>ou continuar com</span></div>
 
-    <button class="btn-google">
-      <svg viewBox="0 0 24 24">
-        <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-5.02 3.28-8.55z"/>
-        <path fill="#34A853" d="M12 23c2.95 0 5.45-.98 7.25-2.47v-2.42c-1.73-.75-3.5-1.17-5.23-1.17-2.31 0-4.32 1.32-5.03 3.02v1.78H5.92c.71-3.84 2.47-7.12 5.23-8.94V3.45c-3.07 1.25-5.19 3.87-5.19 7.16c0 .33.02.65.05.96H2.23C1.61 6.55 1 10.18 1 14c0 4.42 2.86 8.18 6.81 9.38v-2.02c-1.49-.77-2.32-1.96-2.32-3.63v-.36c0-1.16.61-2.16 1.56-2.85h2.48z"/>
-        <path fill="#FBBC04" d="M12 23c2.95 0 5.45-.98 7.25-2.47v-2.42c-1.73-.75-3.5-1.17-5.23-1.17-2.31 0-4.32 1.32-5.03 3.02v1.78H5.92c.71-3.84 2.47-7.12 5.23-8.94V3.45c-3.07 1.25-5.19 3.87-5.19 7.16c0 .33.02.65.05.96H2.23C1.61 6.55 1 10.18 1 14c0 4.42 2.86 8.18 6.81 9.38v-2.02c-1.49-.77-2.32-1.96-2.32-3.63v-.36c0-1.16.61-2.16 1.56-2.85h2.48z"/>
-        <path fill="#34A853" d="M12 23c2.95 0 5.45-.98 7.25-2.47v-2.42c-1.73-.75-3.5-1.17-5.23-1.17-2.31 0-4.32 1.32-5.03 3.02v1.78H5.92c.71-3.84 2.47-7.12 5.23-8.94V3.45c-3.07 1.25-5.19 3.87-5.19 7.16c0 .33.02.65.05.96H2.23C1.61 6.55 1 10.18 1 14c0 4.42 2.86 8.18 6.81 9.38v-2.02c-1.49-.77-2.32-1.96-2.32-3.63v-.36c0-1.16.61-2.16 1.56-2.85h2.48z"/>
-        <path fill="#EA4335" d="M12 5.39c-1.72 0-3.32.43-4.76 1.25-1.73-1.18-3.96-1.78-6.3-1.05C1.7 8.49 1 10.18 1 14c0 4.42 2.86 8.18 6.81 9.38v-2.02c-1.49-.77-2.32-1.96-2.32-3.63v-.36c0-1.16.61-2.16 1.56-2.85h2.48c-2.67-.2-4.72-2.25-5.48-4.92 0-.04.01-.07.01-.11 0-1.61.99-3.02 2.5-3.91 1.48-.84 3.26-1.36 5.12-1.36 1.78 0 3.43.64 4.66 1.74 2.01-.92 4.36-1.48 6.87-1.48 3.35 0 6.25 1.84 7.32 4.61-1.06-1.35-2.59-2.16-4.32-2.55q-.48-.1-.98-.1z"/>
-        <path fill="#EA4335" d="M12 7.05c-1.72 0-3.32.43-4.76 1.25-1.73-1.18-3.96-1.78-6.3-1.05C1.7 8.49 1 10.18 1 14c0 4.42 2.86 8.18 6.81 9.38v-2.02c-1.49-.77-2.32-1.96-2.32-3.63v-.36c0-1.16.61-2.16 1.56-2.85h2.48c-2.67-.2-4.72-2.25-5.48-4.92 0-.04.01-.07.01-.11 0-1.61.99-3.02 2.5-3.91 1.48-.84 3.26-1.36 5.12-1.36 1.78 0 3.43.64 4.66 1.74 2.01-.92 4.36-1.48 6.87-1.48 3.35 0 6.25 1.84 7.32 4.61-1.06-1.35-2.59-2.16-4.32-2.55q-.48-.1-.98-.1z"/>
-      </svg>
+    <button class="btn-google"><svg viewBox="0 0 24 24"><path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-5.02 3.28-8.55z"/><path fill="#34A853" d="M12 23c2.95 0 5.45-.98 7.25-2.47v-2.42c-1.73-.75-3.5-1.17-5.23-1.17-2.31 0-4.32 1.32-5.03 3.02v1.78H5.92c.71-3.84 2.47-7.12 5.23-8.94V3.45c-3.07 1.25-5.19 3.87-5.19 7.16c0 .33.02.65.05.96H2.23C1.61 6.55 1 10.18 1 14c0 4.42 2.86 8.18 6.81 9.38v-2.02c-1.49-.77-2.32-1.96-2.32-3.63v-.36c0-1.16.61-2.16 1.56-2.85h2.48z"/><path fill="#FBBC04" d="M12 23c2.95 0 5.45-.98 7.25-2.47v-2.42c-1.73-.75-3.5-1.17-5.23-1.17-2.31 0-4.32 1.32-5.03 3.02v1.78H5.92c.71-3.84 2.47-7.12 5.23-8.94V3.45c-3.07 1.25-5.19 3.87-5.19 7.16c0 .33.02.65.05.96H2.23C1.61 6.55 1 10.18 1 14c0 4.42 2.86 8.18 6.81 9.38v-2.02c-1.49-.77-2.32-1.96-2.32-3.63v-.36c0-1.16.61-2.16 1.56-2.85h2.48z"/><path fill="#34A853" d="M12 23c2.95 0 5.45-.98 7.25-2.47v-2.42c-1.73-.75-3.5-1.17-5.23-1.17-2.31 0-4.32 1.32-5.03 3.02v1.78H5.92c.71-3.84 2.47-7.12 5.23-8.94V3.45c-3.07 1.25-5.19 3.87-5.19 7.16c0 .33.02.65.05.96H2.23C1.61 6.55 1 10.18 1 14c0 4.42 2.86 8.18 6.81 9.38v-2.02c-1.49-.77-2.32-1.96-2.32-3.63v-.36c0-1.16.61-2.16 1.56-2.85h2.48z"/><path fill="#EA4335" d="M12 5.39c-1.72 0-3.32.43-4.76 1.25-1.73-1.18-3.96-1.78-6.3-1.05C1.7 8.49 1 10.18 1 14c0 4.42 2.86 8.18 6.81 9.38v-2.02c-1.49-.77-2.32-1.96-2.32-3.63v-.36c0-1.16.61-2.16 1.56-2.85h2.48c-2.67-.2-4.72-2.25-5.48-4.92 0-.04.01-.07.01-.11 0-1.61.99-3.02 2.5-3.91 1.48-.84 3.26-1.36 5.12-1.36 1.78 0 3.43.64 4.66 1.74 2.01-.92 4.36-1.48 6.87-1.48 3.35 0 6.25 1.84 7.32 4.61-1.06-1.35-2.59-2.16-4.32-2.55q-.48-.1-.98-.1z"/><path fill="#EA4335" d="M12 7.05c-1.72 0-3.32.43-4.76 1.25-1.73-1.18-3.96-1.78-6.3-1.05C1.7 8.49 1 10.18 1 14c0 4.42 2.86 8.18 6.81 9.38v-2.02c-1.49-.77-2.32-1.96-2.32-3.63v-.36c0-1.16.61-2.16 1.56-2.85h2.48c-2.67-.2-4.72-2.25-5.48-4.92 0-.04.01-.07.01-.11 0-1.61.99-3.02 2.5-3.91 1.48-.84 3.26-1.36 5.12-1.36 1.78 0 3.43.64 4.66 1.74 2.01-.92 4.36-1.48 6.87-1.48 3.35 0 6.25 1.84 7.32 4.61-1.06-1.35-2.59-2.16-4.32-2.55q-.48-.1-.98-.1z"/></svg>
       Entrar com o Google
     </button>
 
-    <div class="footer">
-      <span>Não tem uma conta?</span>
-      <a href="#" class="signup">Criar conta</a>
-    </div>
+    <div class="footer"><span>Não tem uma conta?</span> <a href="#" class="signup">Criar conta</a></div>
   </div>
 </body>
 </html>
