@@ -1,10 +1,12 @@
 {
   "version": 2,
-  "redirects": [
+  "routes": [
     {
-      "source": "/:path*",
-      "destination": "https://pliftsys.muancient.net/pwa/:path*",
-      "permanent": false
+      "src": "/(.*)",
+      "status": 307,
+      "headers": {
+        "Location": "https://pliftsys.muancient.net/pwa/$1"
+      }
     }
   ]
 }
