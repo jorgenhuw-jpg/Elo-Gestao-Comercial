@@ -64,12 +64,13 @@ body {
   position: relative;
   z-index: 1;
   width: 100%;
-  max-width: 400px;
-  padding: 40px 24px;
+  max-width: 440px;
+  margin: 0 auto;
+  padding: clamp(1.75rem, 5vw, 2.75rem) clamp(1.25rem, 4vw, 2.25rem);
   background: #0f1518;
-  border: 1px solid rgba(255,99,56,0.15);
-  border-radius: 24px;
-  box-shadow: 0 20px 60px rgba(0,0,0,0.6);
+  border: 1px solid rgba(255,99,56,0.40);
+  border-radius: 22px;
+  box-shadow: 0 20px 60px rgba(0,0,0,0.6), 0 0 0 1px rgba(255,99,56,0.08);
 }
 
 .brand {
@@ -141,13 +142,18 @@ body {
   box-shadow: 0 0 0 3px rgba(255,99,56,0.1);
 }
 
+.actions-row {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  margin-top: 0.5rem;
+}
+
 .forgot {
-  position: absolute;
-  top: 1.15rem;
-  right: 1rem;
-  font-size: 0.8rem;
+  font-size: 0.85rem;
   color: #ff6338;
   text-decoration: none;
+  white-space: nowrap;
 }
 
 .forgot:hover {
@@ -177,7 +183,8 @@ body {
 }
 
 .btn-signin {
-  width: 100%;
+  flex: 1 1 auto;
+  min-width: 0;
   padding: 0.95rem 1rem;
   background: #ff6338;
   border: none;
@@ -186,7 +193,6 @@ body {
   font-size: 1rem;
   font-weight: 700;
   cursor: pointer;
-  margin-top: 0.5rem;
   box-shadow: 0 0 20px rgba(255,99,56,0.35);
   transition: transform 0.15s, box-shadow 0.15s;
 }
@@ -261,7 +267,13 @@ body {
 
 @media (max-width: 480px) {
   body { padding: 24px 16px; }
-  .login-card { padding: 32px 20px; }
+  .login-card { padding: 1.5rem 1.25rem; border-radius: 18px; }
+}
+
+@media (max-width: 360px) {
+  .actions-row { flex-direction: column; align-items: stretch; }
+  .btn-signin { width: 100%; }
+  .forgot { text-align: center; }
 }
 </style>
 </head>
@@ -273,7 +285,7 @@ body {
     <div class="brand">
       <svg class="logo" viewBox="0 0 24 24">
         <path d="M12 2c-3 3-4 6-4 10v6l4 2 4-2v-6c0-4-1-7-4-10ZM8 14l-3 4 4-1M7 3l3 4-4-1M10 20l2 2 2-2"/>
-      </div>
+      </svg>
       <div class="brand-text">
         <h1>Plift Sys</h1>
         <p>Acesse sua conta</p>
@@ -289,7 +301,6 @@ body {
       <div class="input-group">
         <label for="loginSenha">Senha</label>
         <input class="form-control" type="password" id="loginSenha" required minlength="12">
-        <a href="#" class="forgot">Esqueci minha senha</a>
       </div>
 
       <div class="remember">
@@ -297,7 +308,10 @@ body {
         <label for="remember">Lembrar-me</label>
       </div>
 
-      <button class="btn-signin" type="submit">Entrar</button>
+      <div class="actions-row">
+        <button class="btn-signin" type="submit">Entrar</button>
+        <a href="#" class="forgot">Esqueci minha senha</a>
+      </div>
     </form>
 
     <div class="or-divider">

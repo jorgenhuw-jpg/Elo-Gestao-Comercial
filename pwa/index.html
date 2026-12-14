@@ -11,7 +11,7 @@
     --panel: #0f1518;
     --ink: #edf0ef;
     --sub: #a0a8a9;
-    --edge: #e7e8e2;
+    --edge: #273034;
     --accent: #ff6338;
     --radius: 16px;
   }
@@ -48,11 +48,12 @@
 
   /* Layout centralizado */
   .login-wrap {
-    width: 100%; max-width: 420px; height: auto;
+    width: 100%; max-width: 440px; height: auto;
+    margin: 0 auto;
     background: var(--panel);
-    border: 1px solid var(--edge);
-    border-radius: var(--radius);
-    box-shadow: 0 20px 60px rgba(0,0,0,0.6);
+    border: 1px solid rgba(255,99,56,0.40);
+    border-radius: 22px;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.6), 0 0 0 1px rgba(255,99,56,0.08);
     display: flex;
     flex-direction: column;
     overflow: hidden;
@@ -62,6 +63,10 @@
 
   .login-card {
     width: 100%;
+  }
+
+  .login-form {
+    padding: clamp(1.75rem, 5vw, 2.75rem) clamp(1.25rem, 4vw, 2.25rem);
   }
 
   .login-form form {
@@ -77,14 +82,15 @@
   .input-group input::placeholder { color: #6b7275; }
   .input-group input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(255,99,56,0.1); }
 
-  .forgot { position: absolute; top: 1.15rem; right: 1rem; font-size: 0.8rem; color: var(--accent); text-decoration: none; }
+  .actions-row { display: flex; align-items: center; gap: 1rem; margin-top: 0.5rem; }
+  .forgot { font-size: 0.85rem; color: var(--accent); text-decoration: none; white-space: nowrap; }
   .forgot:hover { text-decoration: underline; }
 
   .remember { display: flex; align-items: center; gap: 0.6rem; margin-top: 0.2rem; }
   .remember input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--accent); border: 1px solid var(--edge); background: #0a0d10; cursor: pointer; }
   .remember label { font-size: 0.9rem; color: var(--sub); cursor: pointer; }
 
-  .btn-signin { width: 100%; padding: 0.95rem 1rem; background: var(--accent); border: none; border-radius: 12px; color: #fff; font-size: 1rem; font-weight: 700; cursor: pointer; margin-top: 0.5rem; box-shadow: 0 0 20px rgba(255,99,56,0.35); transition: transform 0.15s, box-shadow 0.15s; }
+  .btn-signin { flex: 1 1 auto; min-width: 0; padding: 0.95rem 1rem; background: var(--accent); border: none; border-radius: 12px; color: #fff; font-size: 1rem; font-weight: 700; cursor: pointer; box-shadow: 0 0 20px rgba(255,99,56,0.35); transition: transform 0.15s, box-shadow 0.15s; }
   .btn-signin:active { transform: scale(0.98); }
 
   .or-divider { display: flex; align-items: center; gap: 0.8rem; margin: 1.5rem 0; font-size: 0.8rem; color: #6b7275; }
@@ -100,8 +106,13 @@
   .footer a:hover { text-decoration: underline; }
 
   @media (max-width: 768px) {
-    .login-wrap { flex-direction: column; margin: 1rem auto; border-radius: 12px; }
+    .login-wrap { flex-direction: column; margin: 1rem auto; border-radius: 18px; }
     .login-form { padding: 1.5rem; }
+  }
+  @media (max-width: 360px) {
+    .actions-row { flex-direction: column; align-items: stretch; }
+    .btn-signin { width: 100%; }
+    .forgot { text-align: center; }
   }
 </style>
 </head>
@@ -115,9 +126,12 @@
         <div class="brand-large">Plift Sys</div>
         <div class="brand-small">Acesse sua conta</div>
         <div class="input-group"><label for="loginEmail">E-mail</label><input class="form-control" type="email" id="loginEmail" placeholder="nome@exemplo.com" required autofocus></div>
-        <div class="input-group"><label for="loginSenha">Senha</label><input class="form-control" type="password" id="loginSenha" required minlength="12"><a href="#" class="forgot">Esqueci minha senha</a></div>
+        <div class="input-group"><label for="loginSenha">Senha</label><input class="form-control" type="password" id="loginSenha" required minlength="12"></div>
         <div class="remember"><input type="checkbox" id="remember" checked><label for="remember">Lembrar-me</label></div>
-        <button class="btn-signin" type="submit">Entrar</button>
+        <div class="actions-row">
+          <button class="btn-signin" type="submit">Entrar</button>
+          <a href="#" class="forgot">Esqueci minha senha</a>
+        </div>
       </form>
 
       <div class="or-divider"><span>ou continuar com</span></div>
