@@ -28,6 +28,10 @@ APP_ENV = {
     "COOKIE_SECURE": "1",
     "TRUST_PROXY": "1",
     "TRUSTED_HOSTS": "pliftsys.muancient.net,localhost,127.0.0.1",
+    # Client ID publico do Google Identity Services (PWA de clientes).
+    "GOOGLE_OAUTH_CLIENT_ID": (
+        "828206573197-9q07elmqg20kvifq148hg1s67klkq6nf.apps.googleusercontent.com"
+    ),
 }
 
 
