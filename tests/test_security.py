@@ -37,6 +37,7 @@ class SecurityTests(unittest.TestCase):
             "TENANT_DIR": os.path.join(self.temp.name, "companies"),
             "SESSION_COOKIE_SECURE": False,
             "TRUSTED_HOSTS": ["localhost", "127.0.0.1"],
+            "GOOGLE_OAUTH_CLIENT_ID": "test-client.apps.googleusercontent.com",
         })
         with self.app.app_context():
             self.company = create_company(self.app, "Loja Teste", "", 8100000)
@@ -1873,6 +1874,97 @@ class SecurityTests(unittest.TestCase):
         )
         self.assertEqual(response.status_code, 400)
         self.assertEqual(self.tenant_row("SELECT COUNT(*) FROM orders")[0], 0)
+
+    def test_google_login_creates_customer_and_starts_session(self):
+        info = {
+            "sub": "google-sub-1", "email": "cliente.google@example.com",
+            "email_verified": True, "name": "Cliente Google",
+            "iss": "https://accounts.google.com",
+        }
+        with patch("app.cliente_api._verify_google_credential", return_value=info):
+            response = self.client.post("/api/cliente/google",
+                                        json={"credential": "fake-token"})
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.get_json()["ok"])
+        with self.app.app_context():
+            row = master_db().execute(
+                "SELECT id, nome, email, google_sub, senha_hash FROM clientes_pwa WHERE email=?",
+                ("cliente.google@example.com",),
+            ).fetchone()
+        self.assertEqual(row["nome"], "Cliente Google")
+        self.assertEqual(row["google_sub"], "google-sub-1")
+        self.assertTrue(row["senha_hash"])
+        with self.client.session_transaction() as saved:
+            self.assertEqual(saved["customer_id"], row["id"])
+
+    def test_google_login_links_existing_account_only_once(self):
+        self.master_change(
+            "INSERT INTO clientes_pwa(nome,email,senha_hash) VALUES(?,?,?)",
+            ("Cliente Antigo", "cliente.antigo@example.com",
+             "pbkdf2:sha256:600000$dummy$" + "0" * 64),
+        )
+        info = {
+            "sub": "google-sub-2", "email": "cliente.antigo@example.com",
+            "email_verified": True, "name": "Nome Google",
+            "iss": "accounts.google.com",
+        }
+        with patch("app.cliente_api._verify_google_credential", return_value=info):
+            first = self.client.post("/api/cliente/google", json={"credential": "a"})
+            second = self.client.post("/api/cliente/google", json={"credential": "b"})
+        self.assertEqual(first.status_code, 200)
+        self.assertEqual(second.status_code, 200)
+        with self.app.app_context():
+            rows = master_db().execute(
+                "SELECT nome, google_sub FROM clientes_pwa WHERE email=?",
+                ("cliente.antigo@example.com",),
+            ).fetchall()
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["google_sub"], "google-sub-2")
+        self.assertEqual(rows[0]["nome"], "Cliente Antigo")
+
+    def test_google_login_rejects_conflicting_google_account(self):
+        self.master_change(
+            "INSERT INTO clientes_pwa(nome,email,senha_hash,google_sub) VALUES(?,?,?,?)",
+            ("Cliente", "cliente.vinculado@example.com", "hash", "google-sub-original"),
+        )
+        info = {
+            "sub": "google-sub-diferente", "email": "cliente.vinculado@example.com",
+            "email_verified": True, "name": "Outro",
+            "iss": "https://accounts.google.com",
+        }
+        with patch("app.cliente_api._verify_google_credential", return_value=info):
+            response = self.client.post("/api/cliente/google", json={"credential": "x"})
+        self.assertEqual(response.status_code, 409)
+        with self.app.app_context():
+            sub = master_db().execute(
+                "SELECT google_sub FROM clientes_pwa WHERE email=?",
+                ("cliente.vinculado@example.com",),
+            ).fetchone()[0]
+        self.assertEqual(sub, "google-sub-original")
+
+    def test_google_login_requires_configuration_and_valid_token(self):
+        with patch.dict(self.app.config, {"GOOGLE_OAUTH_CLIENT_ID": ""}):
+            response = self.client.post("/api/cliente/google", json={"credential": "x"})
+        self.assertEqual(response.status_code, 503)
+        with patch("app.cliente_api._verify_google_credential",
+                   side_effect=ValueError("token invalido")):
+            response = self.client.post("/api/cliente/google", json={"credential": "x"})
+        self.assertEqual(response.status_code, 401)
+        self.assertEqual(self.client.post("/api/cliente/google", json={}).status_code, 400)
+
+    def test_google_login_does_not_reveal_disabled_account(self):
+        self.master_change(
+            "INSERT INTO clientes_pwa(nome,email,senha_hash,ativo) VALUES(?,?,?,0)",
+            ("Bloqueado", "cliente.bloqueado@example.com", "hash"),
+        )
+        info = {
+            "sub": "google-sub-3", "email": "cliente.bloqueado@example.com",
+            "email_verified": True, "name": "Bloqueado",
+            "iss": "https://accounts.google.com",
+        }
+        with patch("app.cliente_api._verify_google_credential", return_value=info):
+            response = self.client.post("/api/cliente/google", json={"credential": "x"})
+        self.assertEqual(response.status_code, 403)
 
 
 if __name__ == "__main__":

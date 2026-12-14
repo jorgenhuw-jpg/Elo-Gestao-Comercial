@@ -53,6 +53,7 @@ CREATE TABLE IF NOT EXISTS clientes_pwa (
  telefone TEXT NOT NULL DEFAULT '', endereco_entrega TEXT NOT NULL DEFAULT '',
  empresa_id INTEGER REFERENCES companies(id), ativo INTEGER NOT NULL DEFAULT 1,
  criado_em TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ google_sub TEXT,
  totp_secret TEXT, totp_enabled INTEGER NOT NULL DEFAULT 0,
  totp_recovery_hashes TEXT,
  lgpd_consent INTEGER NOT NULL DEFAULT 0, lgpd_consent_at TEXT
@@ -469,6 +470,19 @@ def init_master(app):
                 "INSERT INTO audit_log(user_id,company_id,action,detail) VALUES(NULL,NULL,?,?)",
                 ("CLIENTE_PWA_TOTP_LGPD_MIGRATION",
                  f"Colunas incluidas: {', '.join(missing_cliente_cols)}. Copia anterior: {backup_name}"),
+            )
+        # Garante a coluna de vinculo com o login Google em bancos existentes.
+        if "google_sub" not in existing_clientes:
+            if backup_name is None:
+                conn.commit()
+                backup_name = _backup_master(
+                    conn, app.config["MASTER_DB"], "pre-pwa-google"
+                )
+            conn.execute("ALTER TABLE clientes_pwa ADD COLUMN google_sub TEXT")
+            conn.execute(
+                "INSERT INTO audit_log(user_id,company_id,action,detail) VALUES(NULL,NULL,?,?)",
+                ("CLIENTE_PWA_GOOGLE_MIGRATION",
+                 f"Coluna incluida: google_sub. Copia anterior: {backup_name}"),
             )
         _ensure_columns(conn, "auth_sessions", (("last_seen", "REAL"),))
         conn.commit()

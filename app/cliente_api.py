@@ -108,6 +108,31 @@ def _get_tenant_conn(empresa_id):
     return _connect(tenant_path(row["db_key"]))
 
 
+GOOGLE_ISSUERS = {"accounts.google.com", "https://accounts.google.com"}
+
+
+def _verify_google_credential(credential):
+    """Valida o ID token do Google e devolve o perfil verificado.
+
+    A importacao e tardia para a aplicacao continuar funcionando mesmo quando a
+    dependencia opcional ainda nao foi instalada (o endpoint responde 503).
+    """
+    client_id = current_app.config.get("GOOGLE_OAUTH_CLIENT_ID", "")
+    if not client_id:
+        raise RuntimeError("GOOGLE_OAUTH_CLIENT_ID nao configurado.")
+    from google.auth.transport import requests as google_requests
+    from google.oauth2 import id_token
+
+    info = id_token.verify_oauth2_token(
+        credential, google_requests.Request(), client_id,
+    )
+    if info.get("iss") not in GOOGLE_ISSUERS:
+        raise ValueError("Emissor do token invalido.")
+    if not info.get("email") or not info.get("email_verified"):
+        raise ValueError("E-mail do Google nao verificado.")
+    return info
+
+
 def _require_client_login():
     """Retorna o id do cliente autenticado ou aborta 401."""
     customer_id = session.get("customer_id")
@@ -220,6 +245,107 @@ def login():
     session["customer_empresa_id"] = row["empresa_id"]
     session.permanent = True
     write_audit(row["id"], row["empresa_id"], "PWA_LOGIN", "Cliente fez login no app.")
+    return jsonify({"ok": True, "cliente": {
+        "id": row["id"], "nome": row["nome"], "email": row["email"],
+    }})
+
+
+@cliente_api_bp.route("/google", methods=["POST"])
+def login_google():
+    """Autentica (ou cria) o cliente do PWA via Google Identity Services."""
+    if not current_app.config.get("GOOGLE_OAUTH_CLIENT_ID"):
+        return jsonify({"ok": False, "erro": "Login com Google nao configurado."}), 503
+
+    data = request.get_json(silent=True) or {}
+    credential = str(data.get("credential", "")).strip()
+    if not credential or len(credential) > 8192:
+        return jsonify({"ok": False, "erro": "Credencial do Google ausente."}), 400
+
+    now = time.time()
+    ip_key = _client_identity_key("ip", request.remote_addr or "unknown")
+    if _client_blocked(ip_key, now) or _client_rate_limit(
+            "google:" + (request.remote_addr or "unknown"), 30, 60):
+        abort(429, "Muitas tentativas. Aguarde e tente novamente.")
+
+    try:
+        info = _verify_google_credential(credential)
+    except ModuleNotFoundError:
+        current_app.logger.exception("Dependencia google-auth ausente.")
+        return jsonify({"ok": False, "erro": "Login com Google indisponivel."}), 503
+    except Exception:
+        current_app.logger.warning("Falha ao validar credencial Google.", exc_info=True)
+        _record_client_login_failure(ip_key, now, max_attempts=50)
+        return jsonify({"ok": False, "erro": "Nao foi possivel validar o login Google."}), 401
+
+    try:
+        email = valid_email(str(info.get("email", "")))
+    except ValueError:
+        return jsonify({"ok": False, "erro": "E-mail do Google invalido."}), 400
+    sub = str(info.get("sub", "")).strip()
+    if not sub:
+        return jsonify({"ok": False, "erro": "Credencial do Google invalida."}), 401
+    nome = str(info.get("name") or email.split("@")[0]).strip()[:150] or "Cliente"
+
+    # Loja opcional, com a mesma regra do cadastro tradicional.
+    db_key = str(data.get("db_key", "")).strip()
+    empresa_id = None
+    if db_key:
+        company = master_db().execute(
+            "SELECT id, pwa_pedidos_ativo FROM companies WHERE db_key=? AND active=1",
+            (db_key,),
+        ).fetchone()
+        if not company or not company["pwa_pedidos_ativo"]:
+            return jsonify({"ok": False,
+                            "erro": "Loja nao encontrada ou nao habilitada para pedidos."}), 403
+        empresa_id = company["id"]
+
+    db = master_db()
+    try:
+        db.execute("BEGIN IMMEDIATE")
+        row = db.execute(
+            "SELECT id, nome, email, ativo, empresa_id, google_sub FROM clientes_pwa "
+            "WHERE email=?",
+            (email,),
+        ).fetchone()
+        if row and not row["ativo"]:
+            db.rollback()
+            return jsonify({"ok": False, "erro": "Conta desativada."}), 403
+        if row and row["google_sub"] and row["google_sub"] != sub:
+            db.rollback()
+            return jsonify({"ok": False,
+                            "erro": "Esta conta ja esta vinculada a outro login Google."}), 409
+        if not row:
+            db.execute(
+                "INSERT INTO clientes_pwa(nome,email,senha_hash,google_sub,empresa_id) "
+                "VALUES(?,?,?,?,?)",
+                (nome, email, generate_password_hash(secrets.token_urlsafe(48)),
+                 sub, empresa_id),
+            )
+            row = db.execute(
+                "SELECT id, nome, email, ativo, empresa_id, google_sub FROM clientes_pwa "
+                "WHERE email=?",
+                (email,),
+            ).fetchone()
+            action = "PWA_CADASTRO_GOOGLE"
+        else:
+            if not row["google_sub"]:
+                db.execute("UPDATE clientes_pwa SET google_sub=? WHERE id=?",
+                           (sub, row["id"]))
+            action = "PWA_LOGIN_GOOGLE"
+        db.commit()
+    except Exception:
+        db.rollback()
+        current_app.logger.exception("Falha no login Google do cliente PWA.")
+        return jsonify({"ok": False, "erro": "Nao foi possivel concluir o login."}), 500
+
+    _clear_client_login_attempts(ip_key)
+    session["customer_id"] = row["id"]
+    session["customer_name"] = row["nome"]
+    session["customer_email"] = row["email"]
+    session["customer_empresa_id"] = row["empresa_id"]
+    session.permanent = True
+    write_audit(row["id"], row["empresa_id"], action,
+                f"email={row['email']}; metodo=google")
     return jsonify({"ok": True, "cliente": {
         "id": row["id"], "nome": row["nome"], "email": row["email"],
     }})

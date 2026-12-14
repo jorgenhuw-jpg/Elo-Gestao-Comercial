@@ -3,6 +3,8 @@ Werkzeug>=3.1.9,<4
 Jinja2>=3.1.6,<4
 qrcode>=8.0,<9
 cryptography>=44,<47
+google-auth>=2.35,<3
+requests>=2.32,<3
 gunicorn>=26.2.2,<27; sys_platform != 'win32'
 waitress>=3.0,<4; sys_platform == 'win32'
 pywin32>=312; sys_platform == 'win32'

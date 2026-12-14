@@ -2,7 +2,7 @@
 import mimetypes
 import os
 from datetime import timedelta
-from flask import Flask
+from flask import Flask, request
 from werkzeug.middleware.proxy_fix import ProxyFix
 from .db import init_master, migrate_tenants, register_teardown
 from .auth import auth_bp
@@ -17,6 +17,7 @@ from .support import support_bp
 from .payments import payments_bp
 from .cliente_api import cliente_api_bp
 from .pwa_admin import pwa_admin_bp
+from .pwa_site import pwa_site_bp
 from .security import csrf_protect, csrf_token
 from .sessions import ServerSideSessionInterface
 
@@ -52,6 +53,7 @@ def create_app(test_config=None):
         PAYMENT_ENCRYPTION_KEY_PREVIOUS=os.environ.get("PAYMENT_ENCRYPTION_KEY_PREVIOUS", ""),
         TRUSTED_HOSTS=trusted_hosts,
         CORS_ALLOWED_ORIGIN=os.environ.get("CORS_ALLOWED_ORIGIN", ""),
+        GOOGLE_OAUTH_CLIENT_ID=os.environ.get("GOOGLE_OAUTH_CLIENT_ID", ""),
         MAX_CONTENT_LENGTH=2 * 1024 * 1024,
         MAX_FORM_MEMORY_SIZE=64 * 1024,
         MAX_FORM_PARTS=200,
@@ -91,7 +93,7 @@ def create_app(test_config=None):
     register_teardown(app)
     # Os dados de sessão vivem no servidor; o cookie carrega apenas um sid opaco.
     app.session_interface = ServerSideSessionInterface()
-    for bp in (auth_bp, main_bp, catalog_bp, cash_bp, sales_bp, orders_bp, finance_bp, admin_bp, support_bp, payments_bp, cliente_api_bp, pwa_admin_bp):
+    for bp in (auth_bp, main_bp, catalog_bp, cash_bp, sales_bp, orders_bp, finance_bp, admin_bp, support_bp, payments_bp, cliente_api_bp, pwa_admin_bp, pwa_site_bp):
         app.register_blueprint(bp)
     app.before_request(csrf_protect)
     if app.config.get("TRUST_PROXY"):
@@ -124,13 +126,31 @@ def create_app(test_config=None):
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["X-Frame-Options"] = "DENY"
         response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
-        csp = (
-            "default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; "
-            "style-src 'self' https://cdn.jsdelivr.net; "
-            "img-src 'self' data:; font-src 'self' data: https://cdn.jsdelivr.net; "
-            "connect-src 'self'; form-action 'self'; frame-ancestors 'none'; "
-            "base-uri 'self'; object-src 'none'"
-        )
+        # As páginas estáticas do PWA usam scripts/estilos inline próprios e o
+        # SDK do Google; por isso recebem uma CSP específica. O restante da
+        # aplicação mantém a política estrita (sem 'unsafe-inline').
+        is_pwa = bool(request.endpoint and request.endpoint.startswith("pwa_site."))
+        if is_pwa:
+            csp = (
+                "default-src 'self'; "
+                "script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://accounts.google.com; "
+                "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://accounts.google.com; "
+                "img-src 'self' data:; font-src 'self' data: https://cdn.jsdelivr.net; "
+                "connect-src 'self' https://accounts.google.com; "
+                "frame-src https://accounts.google.com; "
+                "form-action 'self'; frame-ancestors 'none'; "
+                "base-uri 'self'; object-src 'none'"
+            )
+        else:
+            csp = (
+                "default-src 'self'; script-src 'self' https://cdn.jsdelivr.net https://accounts.google.com; "
+                "style-src 'self' https://cdn.jsdelivr.net; "
+                "img-src 'self' data:; font-src 'self' data: https://cdn.jsdelivr.net; "
+                "connect-src 'self' https://accounts.google.com; "
+                "frame-src https://accounts.google.com; "
+                "form-action 'self'; frame-ancestors 'none'; "
+                "base-uri 'self'; object-src 'none'"
+            )
         # Só sob HTTPS: em HTTP o navegador reescreveria as requisições para https
         # e o acesso por IP/porta deixaria de funcionar.
         if app.config["SESSION_COOKIE_SECURE"]:
@@ -138,7 +158,7 @@ def create_app(test_config=None):
         response.headers["Content-Security-Policy"] = csp
         response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
         response.headers["X-Permitted-Cross-Domain-Policies"] = "none"
-        response.headers["Cross-Origin-Opener-Policy"] = "same-origin"
+        response.headers["Cross-Origin-Opener-Policy"] = "same-origin-allow-popups"
         response.headers["Cache-Control"] = "no-store"
         if app.config["SESSION_COOKIE_SECURE"]:
             response.headers["Strict-Transport-Security"] = "max-age=31536000"

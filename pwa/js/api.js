@@ -14,7 +14,15 @@ async function apiRequest(path, options = {}) {
     headers,
     credentials: "include", // envia cookies de sessão
   });
-  const data = await response.json();
+  const raw = await response.text();
+  let data = {};
+  if (raw) {
+    try {
+      data = JSON.parse(raw);
+    } catch {
+      data = { erro: raw.slice(0, 200) };
+    }
+  }
   if (!response.ok) {
     const err = new Error(data.erro || "Erro na requisição");
     err.status = response.status;
@@ -36,6 +44,13 @@ async function loginCliente(email, senha) {
   return apiRequest("/login", {
     method: "POST",
     body: JSON.stringify({ email, senha }),
+  });
+}
+
+async function loginGoogle(credential, dbKey = "") {
+  return apiRequest("/google", {
+    method: "POST",
+    body: JSON.stringify({ credential, db_key: dbKey }),
   });
 }
 
