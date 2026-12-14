@@ -73,6 +73,13 @@ async function listarLojas() {
   return apiRequest("/lojas");
 }
 
+async function definirEmpresa(empresaId, dbKey) {
+  return apiRequest("/empresa", {
+    method: "POST",
+    body: JSON.stringify({ empresa_id: empresaId, db_key: dbKey || "" }),
+  });
+}
+
 // ----- Produtos -----
 async function listarProdutos(empresaId) {
   return apiRequest(`/produtos?empresa_id=${encodeURIComponent(empresaId)}`);

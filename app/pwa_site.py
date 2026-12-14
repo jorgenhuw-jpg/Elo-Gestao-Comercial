@@ -8,7 +8,9 @@ para expor somente o Client ID público do Google (nunca o segredo).
 import json
 import os
 
-from flask import Blueprint, Response, abort, current_app, send_from_directory
+from flask import (
+    Blueprint, Response, abort, current_app, redirect, send_from_directory, url_for,
+)
 
 pwa_site_bp = Blueprint("pwa_site", __name__)
 
@@ -32,6 +34,27 @@ def config_js():
         {"googleClientId": client_id}, ensure_ascii=False
     ) + ";"
     return Response(body, mimetype="application/javascript")
+
+
+@pwa_site_bp.get("/pwa/loja/<db_key>")
+def loja(db_key):
+    """Atalho de divulgacao por loja.
+
+    Cada empresa recebe um link proprio (``/pwa/loja/<db_key>``) para divulgar
+    o app. A pagina de login le o parametro ``loja`` e ja entra naquela loja,
+    sem o cliente precisar escolher. Lojas inativas ou sem PWA habilitado
+    caem no login com um aviso.
+    """
+    from .db import master_db
+
+    row = master_db().execute(
+        "SELECT db_key FROM companies "
+        "WHERE db_key=? AND active=1 AND pwa_pedidos_ativo=1",
+        (db_key,),
+    ).fetchone()
+    if not row:
+        return redirect(url_for("pwa_site.index", loja_indisponivel="1"))
+    return redirect(url_for("pwa_site.index", loja=row["db_key"]))
 
 
 @pwa_site_bp.get("/pwa/")

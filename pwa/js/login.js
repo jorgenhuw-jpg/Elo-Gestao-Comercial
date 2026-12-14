@@ -1,12 +1,21 @@
 /**
  * Tela de login do PWA: autenticação por senha e por Google.
+ *
+ * Cada loja tem um link próprio (/pwa/loja/<db_key>). Quem chega por esse link
+ * já entra na loja certa. Se existir uma única loja com PWA ativo, ela também é
+ * escolhida automaticamente. A escolha manual só aparece quando há mais de uma.
  */
 (function () {
   const MAX_TENTATIVAS_GOOGLE = 20;
+  const CHAVE_EMPRESA = "plift_empresa_id";
+  const CHAVE_LOJA = "plift_db_key";
 
   const form = document.getElementById("formLogin");
   const mensagem = document.getElementById("loginMsg");
   const googleSlot = document.getElementById("googleBtn");
+
+  let lojas = [];
+  let lojaAtual = null;
 
   function mostrarErro(texto) {
     if (!mensagem) {
@@ -24,15 +33,90 @@
     }
   }
 
-  function destinoAposLogin() {
-    return localStorage.getItem("plift_empresa_id")
-      ? "/pwa/catalogo.html"
-      : "/pwa/lojas.html";
+  function guardarLoja(loja) {
+    if (!loja) return;
+    lojaAtual = loja;
+    localStorage.setItem(CHAVE_EMPRESA, String(loja.id));
+    localStorage.setItem(CHAVE_LOJA, loja.db_key || "");
   }
 
-  function concluir(resposta) {
+  function esquecerLoja() {
+    lojaAtual = null;
+    localStorage.removeItem(CHAVE_EMPRESA);
+    localStorage.removeItem(CHAVE_LOJA);
+  }
+
+  function lojaSalva() {
+    const id = parseInt(localStorage.getItem(CHAVE_EMPRESA) || "", 10);
+    const dbKey = localStorage.getItem(CHAVE_LOJA) || "";
+    if (!id && !dbKey) return null;
+    return lojas.find((loja) => (
+      dbKey ? loja.db_key === dbKey : loja.id === id
+    )) || null;
+  }
+
+  async function carregarLojas() {
+    try {
+      const dados = await listarLojas();
+      lojas = Array.isArray(dados.lojas) ? dados.lojas : [];
+    } catch (erro) {
+      lojas = [];
+    }
+
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("loja_indisponivel")) {
+      esquecerLoja();
+      mostrarErro("Esta loja não está disponível no momento.");
+      return;
+    }
+
+    const link = (params.get("loja") || "").trim();
+    if (link) {
+      const loja = lojas.find((item) => item.db_key === link);
+      if (loja) {
+        guardarLoja(loja);
+      } else {
+        esquecerLoja();
+        mostrarErro("Esta loja não está disponível no momento.");
+      }
+      return;
+    }
+
+    const salva = lojaSalva();
+    if (salva) {
+      lojaAtual = salva;
+      return;
+    }
+    if (localStorage.getItem(CHAVE_EMPRESA) || localStorage.getItem(CHAVE_LOJA)) {
+      // A loja que estava salva não está mais disponível.
+      esquecerLoja();
+    }
+    if (lojas.length === 1) {
+      guardarLoja(lojas[0]);
+    }
+  }
+
+  function dbKeyDaGoogle() {
+    if (!lojaAtual) return "";
+    return lojas.some((loja) => loja.id === lojaAtual.id) ? lojaAtual.db_key : "";
+  }
+
+  async function concluir(resposta) {
     salvarCliente(resposta.cliente);
-    window.location.href = destinoAposLogin();
+    const loja = lojaAtual || (lojas.length === 1 ? lojas[0] : null);
+    if (!loja) {
+      window.location.href = "/pwa/lojas.html";
+      return;
+    }
+    try {
+      await definirEmpresa(loja.id, loja.db_key);
+    } catch (erro) {
+      esquecerLoja();
+      mostrarErro(erro.message || "Não foi possível selecionar a loja.");
+      return;
+    }
+    guardarLoja(loja);
+    window.location.href = "/pwa/catalogo.html";
   }
 
   async function entrarComSenha(evento) {
@@ -43,7 +127,7 @@
     const botao = form.querySelector('button[type="submit"]');
     if (botao) botao.disabled = true;
     try {
-      concluir(await loginCliente(email, senha));
+      await concluir(await loginCliente(email, senha));
     } catch (erro) {
       mostrarErro(erro.message || "Não foi possível entrar.");
     } finally {
@@ -54,10 +138,7 @@
   async function entrarComGoogle(resposta) {
     limparErro();
     try {
-      concluir(await loginGoogle(
-        resposta.credential,
-        localStorage.getItem("plift_db_key") || ""
-      ));
+      await concluir(await loginGoogle(resposta.credential, dbKeyDaGoogle()));
     } catch (erro) {
       mostrarErro(erro.message || "Não foi possível entrar com o Google.");
     }
@@ -103,5 +184,8 @@
   }
 
   if (form) form.addEventListener("submit", entrarComSenha);
-  window.addEventListener("load", () => iniciarGoogle(0));
+  window.addEventListener("load", async () => {
+    await carregarLojas();
+    iniciarGoogle(0);
+  });
 })();

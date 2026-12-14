@@ -58,7 +58,13 @@ async function carregarLojas() {
   }
 }
 
-function selecionarLoja(empresaId, dbKey) {
+async function selecionarLoja(empresaId, dbKey) {
+  try {
+    await definirEmpresa(empresaId, dbKey);
+  } catch (err) {
+    mostrarAlerta("alerta", "danger", err.message || "Não foi possível selecionar a loja.");
+    return;
+  }
   localStorage.setItem("plift_empresa_id", empresaId);
   localStorage.setItem("plift_db_key", dbKey);
   window.location.href = "/pwa/catalogo.html";

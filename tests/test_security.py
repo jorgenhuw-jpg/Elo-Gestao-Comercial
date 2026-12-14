@@ -1966,6 +1966,122 @@ class SecurityTests(unittest.TestCase):
             response = self.client.post("/api/cliente/google", json={"credential": "x"})
         self.assertEqual(response.status_code, 403)
 
+    def _google_login(self, email="cliente.link@example.com", sub="google-sub-link"):
+        info = {
+            "sub": sub, "email": email, "email_verified": True,
+            "name": "Cliente Link", "iss": "https://accounts.google.com",
+        }
+        with patch("app.cliente_api._verify_google_credential", return_value=info):
+            return self.client.post("/api/cliente/google", json={"credential": "x"})
+
+    def _db_key(self, company_id):
+        with self.app.app_context():
+            return master_db().execute(
+                "SELECT db_key FROM companies WHERE id=?", (company_id,)
+            ).fetchone()[0]
+
+    def test_pwa_store_link_opens_login_on_that_store(self):
+        key = self._db_key(self.company)
+        self.master_change(
+            "UPDATE companies SET pwa_pedidos_ativo=1 WHERE id=?", (self.company,))
+        response = self.client.get(f"/pwa/loja/{key}")
+        self.assertEqual(response.status_code, 302)
+        self.assertIn(f"loja={key}", response.headers["Location"])
+
+        self.master_change(
+            "UPDATE companies SET pwa_pedidos_ativo=0 WHERE id=?", (self.company,))
+        disabled = self.client.get(f"/pwa/loja/{key}")
+        self.assertEqual(disabled.status_code, 302)
+        self.assertIn("loja_indisponivel=1", disabled.headers["Location"])
+
+        unknown = self.client.get("/pwa/loja/loja-inexistente")
+        self.assertEqual(unknown.status_code, 302)
+        self.assertIn("loja_indisponivel=1", unknown.headers["Location"])
+
+    def test_customer_links_store_and_can_order(self):
+        self.assertEqual(self._google_login().status_code, 200)
+        key = self._db_key(self.company)
+        self.master_change(
+            "UPDATE companies SET pwa_pedidos_ativo=1 WHERE id=?", (self.company,))
+
+        response = self.client.post("/api/cliente/empresa", json={"db_key": key})
+        self.assertEqual(response.status_code, 200)
+        payload = response.get_json()
+        self.assertTrue(payload["ok"])
+        self.assertEqual(payload["loja"]["id"], self.company)
+
+        with self.client.session_transaction() as saved:
+            self.assertEqual(saved["customer_empresa_id"], self.company)
+
+        with self.app.app_context():
+            row = master_db().execute(
+                "SELECT id, empresa_id FROM clientes_pwa WHERE email=?",
+                ("cliente.link@example.com",),
+            ).fetchone()
+            self.assertEqual(row["empresa_id"], self.company)
+            audit = master_db().execute(
+                "SELECT detail FROM audit_log WHERE user_id=? "
+                "AND action='PWA_EMPRESA_SELECIONADA'", (row["id"],),
+            ).fetchone()
+            self.assertIsNotNone(audit)
+            customer_id = row["id"]
+
+        pedido = self.client.post("/api/cliente/pedidos", json={
+            "itens": [{"produto_id": 1, "qty": 1}],
+            "forma_pagamento_prevista": "PIX",
+        })
+        self.assertEqual(pedido.status_code, 201)
+        self.assertTrue(pedido.get_json()["ok"])
+        self.assertEqual(
+            self.tenant_row(
+                "SELECT COUNT(*) FROM pedidos_pwa WHERE cliente_id=?", (customer_id,)
+            )[0], 1,
+        )
+
+    def test_customer_store_binding_requires_login_and_enabled_store(self):
+        key = self._db_key(self.other_company)
+        anonymous = self.client.post("/api/cliente/empresa", json={"db_key": key})
+        self.assertEqual(anonymous.status_code, 401)
+
+        self.assertEqual(self._google_login().status_code, 200)
+        with self.client.session_transaction() as saved:
+            self.assertIsNone(saved.get("customer_empresa_id"))
+
+        # A outra loja está com PWA desligado.
+        self.assertEqual(
+            self.client.post("/api/cliente/empresa", json={"db_key": key}).status_code,
+            404,
+        )
+        self.assertEqual(
+            self.client.post(
+                "/api/cliente/empresa", json={"db_key": "loja-inexistente"}
+            ).status_code,
+            404,
+        )
+        self.assertEqual(
+            self.client.post("/api/cliente/empresa", json={}).status_code, 400
+        )
+        with self.client.session_transaction() as saved:
+            self.assertIsNone(saved["customer_empresa_id"])
+
+    def test_admin_sees_store_link_only_when_pwa_is_enabled(self):
+        with self.app.app_context():
+            create_admin(self.app, "Administrador", "master@example.com", PASSWORD)
+        key = self._db_key(self.company)
+        self.login("master@example.com")
+        self.client.get("/admin/companies")
+
+        page = self.client.get(f"/admin/companies/{self.company}/details")
+        self.assertEqual(page.status_code, 200)
+        self.assertNotIn(f"/pwa/loja/{key}", page.get_data(as_text=True))
+
+        self.master_change(
+            "UPDATE companies SET pwa_pedidos_ativo=1 WHERE id=?", (self.company,))
+        page = self.client.get(f"/admin/companies/{self.company}/details")
+        body = page.get_data(as_text=True)
+        self.assertIn(f"/pwa/loja/{key}", body)
+        self.assertIn("pwa_link.js", body)
+
 
 if __name__ == "__main__":
     unittest.main()

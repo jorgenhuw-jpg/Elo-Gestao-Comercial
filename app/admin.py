@@ -131,7 +131,7 @@ def company_details(company_id):
     if actor["role"] != "ADMIN" and company_id != actor.get("company_id"):
         abort(403)
     company = master_db().execute(
-        "SELECT id,name,document,pwa_pedidos_ativo,phone,zip,street,number,complement,district,city,state "
+        "SELECT id,name,document,db_key,pwa_pedidos_ativo,phone,zip,street,number,complement,district,city,state "
         "FROM companies WHERE id=?",
         (company_id,),
     ).fetchone()
@@ -170,7 +170,10 @@ def company_details(company_id):
             target[field] = request.form.get(field, "")
     else:
         target = company
-    return render_template("company_details.html", target=target)
+    pwa_link = ""
+    if company["pwa_pedidos_ativo"]:
+        pwa_link = url_for("pwa_site.loja", db_key=company["db_key"], _external=True)
+    return render_template("company_details.html", target=target, pwa_link=pwa_link)
 
 
 @admin_bp.route("/users", methods=["GET", "POST"])

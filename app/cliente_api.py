@@ -376,6 +376,58 @@ def lojas():
     ]})
 
 
+@cliente_api_bp.route("/empresa", methods=["POST"])
+def definir_empresa():
+    """Define a loja atual do cliente (link de divulgacao de cada loja).
+
+    Permite trocar a loja: o valor fica gravado em ``clientes_pwa.empresa_id``
+    e passa a ser usada no proximo login e nos pedidos.
+    customer_id = _require_client_login()
+    data = request.get_json(silent=True) or {}
+    db_key = str(data.get("db_key", "")).strip()
+    empresa_id = data.get("empresa_id")
+    try:
+        empresa_id = int(empresa_id) if empresa_id not in (None, "") else None
+    except (TypeError, ValueError):
+        return jsonify({"ok": False, "erro": "Loja invalida."}), 400
+    if not db_key and not empresa_id:
+        return jsonify({"ok": False, "erro": "Informe a loja."}), 400
+
+    if db_key:
+        row = master_db().execute(
+            "SELECT id, name, db_key, pwa_pedidos_ativo FROM companies "
+            "WHERE db_key=? AND active=1",
+            (db_key,),
+        ).fetchone()
+    else:
+        row = master_db().execute(
+            "SELECT id, name, db_key, pwa_pedidos_ativo FROM companies "
+            "WHERE id=? AND active=1",
+            (empresa_id,),
+        ).fetchone()
+    if not row or not row["pwa_pedidos_ativo"]:
+        return jsonify({"ok": False,
+                        "erro": "Loja nao encontrada ou nao habilitada para pedidos."}), 404
+
+    try:
+        master_db().execute(
+            "UPDATE clientes_pwa SET empresa_id=? WHERE id=?",
+            (row["id"], customer_id),
+        )
+        master_db().commit()
+    except sqlite3.Error:
+        master_db().rollback()
+        current_app.logger.exception("Falha ao vincular a loja do cliente PWA.")
+        return jsonify({"ok": False, "erro": "Nao foi possivel selecionar a loja."}), 500
+    # A sessao passa a apontar para a loja escolhida (pedidos e catalogo).
+    session["customer_empresa_id"] = row["id"]
+    write_audit(customer_id, row["id"], "PWA_EMPRESA_SELECIONADA",
+                f"loja={row['db_key']}")
+    return jsonify({"ok": True, "loja": {
+        "id": row["id"], "nome": row["name"], "db_key": row["db_key"],
+    }})
+
+
 @cliente_api_bp.route("/produtos", methods=["GET"])
 def produtos():
     """Lista produtos ativos de uma loja habilitada para PWA."""

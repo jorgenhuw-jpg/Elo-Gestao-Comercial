@@ -67,6 +67,20 @@
       <div class="form-text">O cliente poderá fazer pedidos pelo app da loja.</div>
     </div>
   </div>
+  {% if pwa_link %}
+  <div class="row g-3 mt-1">
+    <div class="col-md-9">
+      <label class="form-label" for="pwa_link">Link do app desta loja</label>
+      <div class="input-group">
+        <input class="form-control" id="pwa_link" readonly value="{{ pwa_link }}">
+        <button class="btn btn-outline-secondary" type="button" data-copy-target="pwa_link">Copiar</button>
+      </div>
+      <div class="form-text">
+        Divulgue este endereço para os clientes desta loja. Quem entrar por ele já faz o pedido na loja certa, sem escolher.
+      </div>
+    </div>
+  </div>
+  {% endif %}
   {% endif %}
   <div class="form-text mt-2">
     O endereço é opcional. Se preencher qualquer campo do endereço, informe CEP, logradouro,
@@ -78,4 +92,7 @@
        href="{{ url_for('admin.companies') if session.user.role == 'ADMIN' else url_for('main.dashboard') }}">Voltar</a>
   </div>
 </form>
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='pwa_link.js') }}" defer></script>
 {% endblock %}
