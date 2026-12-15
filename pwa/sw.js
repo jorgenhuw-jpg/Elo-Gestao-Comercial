@@ -11,7 +11,7 @@ const SHELL_FILES = [
   "/pwa/meus-pedidos.html",
   "/pwa/perfil.html",
   "/pwa/offline.html",
-  "/pwa/css/style.css",
+  "/pwa/css/design.css",
   "/pwa/js/api.js",
   "/pwa/js/auth.js",
   "/pwa/js/app.js",
