@@ -382,6 +382,7 @@ def definir_empresa():
 
     Permite trocar a loja: o valor fica gravado em ``clientes_pwa.empresa_id``
     e passa a ser usada no proximo login e nos pedidos.
+    """
     customer_id = _require_client_login()
     data = request.get_json(silent=True) or {}
     db_key = str(data.get("db_key", "")).strip()
