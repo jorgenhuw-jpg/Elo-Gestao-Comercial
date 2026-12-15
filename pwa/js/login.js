@@ -108,12 +108,16 @@
       window.location.href = "/pwa/lojas.html";
       return;
     }
-    try {
-      await definirEmpresa(loja.id, loja.db_key);
-    } catch (erro) {
-      esquecerLoja();
-      mostrarErro(erro.message || "Não foi possível selecionar a loja.");
-      return;
+    if (typeof definirEmpresa === "function") {
+      try {
+        await definirEmpresa(loja.id, loja.db_key);
+      } catch (erro) {
+        esquecerLoja();
+        mostrarErro(erro.message || "Não foi possível selecionar a loja.");
+        return;
+      }
+    } else {
+      console.warn("definirEmpresa indisponível (api.js não carregado).");
     }
     guardarLoja(loja);
     window.location.href = "/pwa/catalogo.html";

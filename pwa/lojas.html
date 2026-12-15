@@ -56,6 +56,10 @@ async function carregarLojas() {
 }
 
 async function selecionarLoja(empresaId, dbKey) {
+  if (typeof definirEmpresa !== "function") {
+    mostrarAlerta("alerta", "danger", "Não foi possível selecionar a loja (api.js não carregado).");
+    return;
+  }
   try {
     await definirEmpresa(empresaId, dbKey);
   } catch (err) {
