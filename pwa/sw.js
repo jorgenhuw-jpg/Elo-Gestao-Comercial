@@ -1,4 +1,4 @@
-const CACHE_NAME = "plift-pwa-v2";
+const CACHE_NAME = "plift-pwa-v3";
 const OFFLINE_URL = "/pwa/offline.html";
 
 // Arquivos essenciais para funcionar offline (shell do aplicativo)
@@ -40,7 +40,8 @@ self.addEventListener("activate", (event) => {
   self.clients.claim();
 });
 
-// Estratégia: cache first para arquivos estáticos, network first para API
+// Estratégia: rede primeiro (mantém o app sempre atualizado quando há
+// internet) com o cache como fallback offline; a API também é rede primeiro.
 self.addEventListener("fetch", (event) => {
   const url = new URL(event.request.url);
 
@@ -71,17 +72,28 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Arquivos estáticos do PWA (cache first)
+  // Arquivos estáticos do PWA (rede primeiro, cache como fallback)
   event.respondWith(
-    caches.match(event.request).then((cached) => {
-      if (cached) return cached;
-      return fetch(event.request).catch(() => {
-        if (event.request.mode === "navigate") {
-          return caches.match(OFFLINE_URL);
+    fetch(event.request)
+      .then((response) => {
+        if (response && response.ok && event.request.method === "GET") {
+          const clone = response.clone();
+          caches
+            .open(CACHE_NAME)
+            .then((cache) => cache.put(event.request, clone))
+            .catch(() => {});
         }
-        return new Response("Recurso não disponível offline.", { status: 404 });
-      });
-    })
+        return response;
+      })
+      .catch(() =>
+        caches.match(event.request).then((cached) => {
+          if (cached) return cached;
+          if (event.request.mode === "navigate") {
+            return caches.match(OFFLINE_URL);
+          }
+          return new Response("Recurso não disponível offline.", { status: 404 });
+        })
+      )
   );
 });
 

@@ -2,6 +2,13 @@
   "version": 2,
   "routes": [
     {
+      "src": "/pwa/(.*)",
+      "status": 307,
+      "headers": {
+        "Location": "https://pliftsys.muancient.net/pwa/$1"
+      }
+    },
+    {
       "src": "/(.*)",
       "status": 307,
       "headers": {

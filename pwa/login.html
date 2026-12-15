@@ -357,10 +357,39 @@ body {
       <a href="#" class="signup">Criar conta</a>
     </div>
   </div>
-  <script src="/pwa/js/config.js"></script>
-  <script src="/pwa/js/api.js"></script>
-  <script src="/pwa/js/auth.js"></script>
-  <script src="/pwa/js/login.js"></script>
+  <script src="/pwa/js/config.js?v=20261215"></script>
+  <script src="/pwa/js/api.js?v=20261215"></script>
+  <script src="/pwa/js/auth.js?v=20261215"></script>
+  <script src="/pwa/js/login.js?v=20261215"></script>
   <script src="https://accounts.google.com/gsi/client" async defer></script>
+  <script>
+    // Auto-reparo: se uma versao antiga do api.js veio do cache do
+    // Service Worker, limpa os caches e recarrega uma unica vez.
+    (function () {
+      var chave = "plift_sw_heal";
+      if (typeof definirEmpresa === "function") {
+        try { sessionStorage.removeItem(chave); } catch (e) {}
+        return;
+      }
+      try {
+        if (sessionStorage.getItem(chave) === "1") return;
+        sessionStorage.setItem(chave, "1");
+      } catch (e) {}
+      Promise.resolve()
+        .then(function () {
+          if (!("serviceWorker" in navigator)) return;
+          return navigator.serviceWorker.getRegistrations().then(function (regs) {
+            return Promise.all(regs.map(function (reg) { return reg.unregister(); }));
+          });
+        })
+        .then(function () {
+          if (!window.caches) return;
+          return caches.keys().then(function (keys) {
+            return Promise.all(keys.map(function (k) { return caches.delete(k); }));
+          });
+        })
+        .then(function () { window.location.reload(); });
+    })();
+  </script>
 </body>
 </html>
