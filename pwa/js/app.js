@@ -70,6 +70,11 @@ function atualizarBadgeCarrinho() {
     b.textContent = totalItens;
     b.style.display = totalItens > 0 ? "inline-block" : "none";
   });
+  // O botão "Ir para o carrinho" só aparece quando há itens selecionados.
+  const botoesCarrinho = document.querySelectorAll(".btn-cart");
+  botoesCarrinho.forEach((b) => {
+    b.style.display = totalItens > 0 ? "block" : "none";
+  });
 }
 
 // ----- Utilitário de alerta -----
@@ -87,6 +92,22 @@ function mostrarAlerta(containerId, tipo, mensagem) {
 function limparAlerta(containerId) {
   const container = document.getElementById(containerId);
   if (container) container.innerHTML = "";
+}
+
+// ----- Cadastro obrigatório -----
+function exigirCadastroCompleto() {
+  const cliente = obterCliente();
+  if (cliente && cliente.perfil_completo === false) {
+    window.location.href = "/pwa/completar-cadastro.html";
+    return false;
+  }
+  return true;
+}
+
+function destinoDepoisDoCadastro() {
+  return localStorage.getItem("plift_empresa_id")
+    ? "/pwa/catalogo.html"
+    : "/pwa/lojas.html";
 }
 
 // ----- Registro do Service Worker -----

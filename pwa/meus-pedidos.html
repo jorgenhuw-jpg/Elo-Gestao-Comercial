@@ -34,6 +34,7 @@ const cliente = obterCliente();
 if (!cliente) {
   window.location.href = "/pwa/index.html";
 }
+exigirCadastroCompleto();
 
 const STATUS_LABELS = {
   PENDENTE: "Recebido",

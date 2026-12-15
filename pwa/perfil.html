@@ -16,30 +16,35 @@
   <div class="card">
     <h2>Meus dados</h2>
     <div class="form-group">
-      <label class="form-label">Nome</label>
+      <label class="form-label" for="perfilNome">Nome</label>
       <input class="form-control" id="perfilNome" readonly>
     </div>
     <div class="form-group">
-      <label class="form-label">E-mail</label>
+      <label class="form-label" for="perfilEmail">E-mail</label>
       <input class="form-control" id="perfilEmail" readonly>
     </div>
     <div class="form-group">
-      <label class="form-label">CPF/CNPJ</label>
-      <input class="form-control" id="perfilDocumento" readonly>
+      <label class="form-label" for="perfilDocumento">CPF/CNPJ</label>
+      <input class="form-control" id="perfilDocumento" inputmode="numeric" maxlength="18" placeholder="000.000.000-00 ou 00.000.000/0000-00">
     </div>
     <div class="form-group">
-      <label class="form-label">Telefone</label>
-      <input class="form-control" id="perfilTelefone" readonly>
+      <label class="form-label" for="perfilTelefone">Telefone</label>
+      <input class="form-control" id="perfilTelefone" inputmode="tel" maxlength="30" placeholder="(00) 00000-0000">
     </div>
     <div class="form-group">
-      <label class="form-label">Endereço de entrega</label>
-      <input class="form-control" id="perfilEndereco" readonly>
+      <label class="form-label" for="perfilEndereco">Endereço de entrega</label>
+      <input class="form-control" id="perfilEndereco" maxlength="300" placeholder="Rua, número, bairro, cidade">
     </div>
+    <button class="btn-plift btn-salvar-perfil" id="btnSalvarPerfil" type="button">Salvar alterações</button>
   </div>
 
-  <button class="btn btn-plift mt-4" id="btnSair">Sair da conta</button>
+  <div class="perfil-acoes">
+    <a href="/pwa/meus-pedidos.html" class="btn-plift">← Voltar</a>
+    <button class="btn btn-plift" id="btnSair">Sair da conta</button>
+  </div>
 </div>
 
+<script src="/pwa/js/api.js?v=20261215"></script>
 <script src="/pwa/js/auth.js?v=20261215"></script>
 <script src="/pwa/js/app.js?v=20261215"></script>
 <script>
@@ -47,12 +52,58 @@ const cliente = obterCliente();
 if (!cliente) {
   window.location.href = "/pwa/index.html";
 }
+exigirCadastroCompleto();
 
-document.getElementById("perfilNome").value = cliente.nome || "";
-document.getElementById("perfilEmail").value = cliente.email || "";
-document.getElementById("perfilDocumento").value = cliente.cpf_cnpj || "—";
-document.getElementById("perfilTelefone").value = cliente.telefone || "—";
-document.getElementById("perfilEndereco").value = cliente.endereco_entrega || "—";
+const CAMPOS_PERFIL = {
+  perfilNome: "nome",
+  perfilEmail: "email",
+  perfilDocumento: "cpf_cnpj",
+  perfilTelefone: "telefone",
+  perfilEndereco: "endereco_entrega",
+};
+
+function preencherPerfil(dados) {
+  for (const [id, chave] of Object.entries(CAMPOS_PERFIL)) {
+    const input = document.getElementById(id);
+    if (input) input.value = dados[chave] || "";
+  }
+}
+
+preencherPerfil(cliente || {});
+
+async function carregarPerfil() {
+  try {
+    const dados = await obterPerfil();
+    if (dados && dados.cliente) {
+      salvarCliente(dados.cliente);
+      preencherPerfil(dados.cliente);
+    }
+  } catch (e) {
+    // Sem conexão: mantém os dados já exibidos da sessão.
+  }
+}
+carregarPerfil();
+
+const btnSalvarPerfil = document.getElementById("btnSalvarPerfil");
+btnSalvarPerfil.addEventListener("click", async () => {
+  btnSalvarPerfil.disabled = true;
+  try {
+    const dados = await atualizarPerfil({
+      cpf_cnpj: document.getElementById("perfilDocumento").value.trim(),
+      telefone: document.getElementById("perfilTelefone").value.trim(),
+      endereco_entrega: document.getElementById("perfilEndereco").value.trim(),
+    });
+    if (dados && dados.cliente) {
+      salvarCliente(dados.cliente);
+      preencherPerfil(dados.cliente);
+    }
+    mostrarAlerta("alerta", "success", "Dados atualizados com sucesso.");
+  } catch (err) {
+    mostrarAlerta("alerta", "danger", err.message || "Não foi possível salvar os dados.");
+  } finally {
+    btnSalvarPerfil.disabled = false;
+  }
+});
 
 document.getElementById("btnSair").addEventListener("click", async () => {
   try {

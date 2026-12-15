@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Completar cadastro · Plift Sys</title>
+<link rel="manifest" href="/pwa/manifest.json">
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-sRIl4kxILFvY47J16cr9ZwB07vP4J8+LH7qKQnuqkuIAvNWLzeN8tE5YBujZqJLB" crossorigin="anonymous">
+<link href="/pwa/css/design.css?v=20261215" rel="stylesheet">
+</head>
+<body>
+<div class="bg-circuit"></div>
+<div class="bg-glow"></div>
+<div class="container">
+  <div id="alerta"></div>
+
+  <div class="card">
+    <h2>Complete seu cadastro</h2>
+    <p class="text-muted">Para finalizar seus pedidos e receber a entrega, precisamos destes dados.</p>
+
+    <div class="form-group">
+      <label class="form-label" for="cadastroDocumento">CPF/CNPJ *</label>
+      <input class="form-control" id="cadastroDocumento" inputmode="numeric" maxlength="18" placeholder="000.000.000-00 ou 00.000.000/0000-00" required>
+    </div>
+    <div class="form-group">
+      <label class="form-label" for="cadastroTelefone">Telefone *</label>
+      <input class="form-control" id="cadastroTelefone" inputmode="tel" maxlength="30" placeholder="(00) 00000-0000" required>
+    </div>
+    <div class="form-group">
+      <label class="form-label" for="cadastroEndereco">Endereço de entrega *</label>
+      <input class="form-control" id="cadastroEndereco" maxlength="300" placeholder="Rua, número, bairro, cidade" required>
+    </div>
+
+    <button class="btn-plift btn-salvar-perfil" id="btnSalvarCadastro" type="button">Salvar e continuar</button>
+    <div class="cadastro-sair">
+      <button class="btn-back" id="btnSairCadastro" type="button">Sair da conta</button>
+    </div>
+  </div>
+</div>
+
+<script src="/pwa/js/api.js?v=20261215"></script>
+<script src="/pwa/js/auth.js?v=20261215"></script>
+<script src="/pwa/js/app.js?v=20261215"></script>
+<script>
+const cliente = obterCliente();
+if (!cliente) {
+  window.location.href = "/pwa/index.html";
+}
+
+const campos = {
+  cadastroDocumento: "cpf_cnpj",
+  cadastroTelefone: "telefone",
+  cadastroEndereco: "endereco_entrega",
+};
+
+function preencherCadastro(dados) {
+  for (const [id, chave] of Object.entries(campos)) {
+    const input = document.getElementById(id);
+    if (input) input.value = (dados && dados[chave]) || "";
+  }
+}
+
+function somenteDigitos(valor) {
+  return String(valor || "").replace(/\D/g, "");
+}
+
+preencherCadastro(cliente || {});
+
+async function carregarDadosCadastro() {
+  try {
+    const dados = await obterPerfil();
+    if (dados && dados.cliente) {
+      salvarCliente(dados.cliente);
+      preencherCadastro(dados.cliente);
+      if (dados.cliente.perfil_completo) {
+        window.location.href = destinoDepoisDoCadastro();
+      }
+    }
+  } catch (e) {
+    // Sem conexão: mantém os dados já exibidos da sessão.
+  }
+}
+carregarDadosCadastro();
+
+const btnSalvarCadastro = document.getElementById("btnSalvarCadastro");
+btnSalvarCadastro.addEventListener("click", async () => {
+  const documento = document.getElementById("cadastroDocumento").value.trim();
+  const telefone = document.getElementById("cadastroTelefone").value.trim();
+  const endereco = document.getElementById("cadastroEndereco").value.trim();
+
+  const docDigitos = somenteDigitos(documento);
+  if (docDigitos.length !== 11 && docDigitos.length !== 14) {
+    mostrarAlerta("alerta", "danger", "Informe um CPF (11 dígitos) ou CNPJ (14 dígitos) válido.");
+    return;
+  }
+  if (somenteDigitos(telefone).length < 10) {
+    mostrarAlerta("alerta", "danger", "Informe um telefone válido com DDD.");
+    return;
+  }
+  if (!endereco) {
+    mostrarAlerta("alerta", "danger", "Informe o endereço de entrega.");
+    return;
+  }
+
+  btnSalvarCadastro.disabled = true;
+  btnSalvarCadastro.textContent = "Salvando...";
+  try {
+    const dados = await atualizarPerfil({
+      cpf_cnpj: documento,
+      telefone: telefone,
+      endereco_entrega: endereco,
+    });
+    if (dados && dados.cliente) {
+      salvarCliente(dados.cliente);
+      if (dados.cliente.perfil_completo === false) {
+        mostrarAlerta("alerta", "danger", "Não foi possível concluir o cadastro. Revise os dados.");
+        return;
+      }
+    }
+    window.location.href = destinoDepoisDoCadastro();
+  } catch (err) {
+    mostrarAlerta("alerta", "danger", err.message || "Não foi possível salvar os dados.");
+  } finally {
+    btnSalvarCadastro.disabled = false;
+    btnSalvarCadastro.textContent = "Salvar e continuar";
+  }
+});
+
+document.getElementById("btnSairCadastro").addEventListener("click", async () => {
+  try {
+    await logoutCliente();
+  } catch (e) {
+    // ignora erro de rede no logout
+  }
+  limparCliente();
+  window.location.href = "/pwa/index.html";
+});
+</script>
+</body>
+</html>

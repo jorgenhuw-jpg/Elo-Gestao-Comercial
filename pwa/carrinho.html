@@ -46,7 +46,10 @@
         <span>Total:</span>
         <span id="totalValor">R$ 0,00</span>
       </div>
-      <button class="btn-plift mt-3" id="btnFinalizar">Finalizar pedido</button>
+      <div class="carrinho-acoes">
+        <a href="/pwa/catalogo.html" class="btn-plift">← Voltar</a>
+        <button class="btn-plift" id="btnFinalizar">Finalizar pedido</button>
+      </div>
     </div>
   </div>
 </div>
@@ -55,6 +58,8 @@
 <script src="/pwa/js/auth.js?v=20261215"></script>
 <script src="/pwa/js/app.js?v=20261215"></script>
 <script>
+exigirCadastroCompleto();
+
 let descontoAplicado = 0; // em centavos
 
 function renderCarrinho() {

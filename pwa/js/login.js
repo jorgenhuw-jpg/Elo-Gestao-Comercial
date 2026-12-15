@@ -103,9 +103,12 @@
 
   async function concluir(resposta) {
     salvarCliente(resposta.cliente);
+    const incompleto = resposta.cliente && resposta.cliente.perfil_completo === false;
     const loja = lojaAtual || (lojas.length === 1 ? lojas[0] : null);
     if (!loja) {
-      window.location.href = "/pwa/lojas.html";
+      window.location.href = incompleto
+        ? "/pwa/completar-cadastro.html"
+        : "/pwa/lojas.html";
       return;
     }
     if (typeof definirEmpresa === "function") {
@@ -120,7 +123,9 @@
       console.warn("definirEmpresa indisponível (api.js não carregado).");
     }
     guardarLoja(loja);
-    window.location.href = "/pwa/catalogo.html";
+    window.location.href = incompleto
+      ? "/pwa/completar-cadastro.html"
+      : "/pwa/catalogo.html";
   }
 
   async function entrarComSenha(evento) {

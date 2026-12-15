@@ -141,6 +141,32 @@ def _require_client_login():
     return customer_id
 
 
+def _perfil_completo(cpf_cnpj, telefone, endereco_entrega):
+    """Indica se o cliente ja preencheu os dados obrigatorios de pedido/entrega."""
+    documento = normalize_document(cpf_cnpj or "")
+    if len(re.sub(r"\D", "", documento)) not in (11, 14):
+        return False
+    if len(re.sub(r"\D", "", str(telefone or ""))) < 10:
+        return False
+    return bool(str(endereco_entrega or "").strip())
+
+
+def _cliente_publico(row):
+    """Serializa os dados publicos do cliente para o PWA."""
+    cpf_cnpj = row["cpf_cnpj"] or ""
+    telefone = row["telefone"] or ""
+    endereco_entrega = row["endereco_entrega"] or ""
+    return {
+        "id": row["id"],
+        "nome": row["nome"],
+        "email": row["email"],
+        "cpf_cnpj": cpf_cnpj,
+        "telefone": telefone,
+        "endereco_entrega": endereco_entrega,
+        "perfil_completo": _perfil_completo(cpf_cnpj, telefone, endereco_entrega),
+    }
+
+
 @cliente_api_bp.route("/cadastro", methods=["POST"])
 def cadastro():
     """Cadastra um novo cliente do PWA."""
@@ -222,8 +248,8 @@ def login():
         abort(429, "Muitas tentativas. Aguarde e tente novamente.")
 
     row = master_db().execute(
-        "SELECT id, nome, email, senha_hash, ativo, empresa_id FROM clientes_pwa "
-        "WHERE email=?",
+        "SELECT id, nome, email, senha_hash, ativo, empresa_id, cpf_cnpj, "
+        "telefone, endereco_entrega FROM clientes_pwa WHERE email=?",
         (email,),
     ).fetchone()
 
@@ -245,9 +271,7 @@ def login():
     session["customer_empresa_id"] = row["empresa_id"]
     session.permanent = True
     write_audit(row["id"], row["empresa_id"], "PWA_LOGIN", "Cliente fez login no app.")
-    return jsonify({"ok": True, "cliente": {
-        "id": row["id"], "nome": row["nome"], "email": row["email"],
-    }})
+    return jsonify({"ok": True, "cliente": _cliente_publico(row)})
 
 
 @cliente_api_bp.route("/google", methods=["POST"])
@@ -303,8 +327,8 @@ def login_google():
     try:
         db.execute("BEGIN IMMEDIATE")
         row = db.execute(
-            "SELECT id, nome, email, ativo, empresa_id, google_sub FROM clientes_pwa "
-            "WHERE email=?",
+            "SELECT id, nome, email, ativo, empresa_id, google_sub, cpf_cnpj, "
+            "telefone, endereco_entrega FROM clientes_pwa WHERE email=?",
             (email,),
         ).fetchone()
         if row and not row["ativo"]:
@@ -322,8 +346,8 @@ def login_google():
                  sub, empresa_id),
             )
             row = db.execute(
-                "SELECT id, nome, email, ativo, empresa_id, google_sub FROM clientes_pwa "
-                "WHERE email=?",
+                "SELECT id, nome, email, ativo, empresa_id, google_sub, cpf_cnpj, "
+                "telefone, endereco_entrega FROM clientes_pwa WHERE email=?",
                 (email,),
             ).fetchone()
             action = "PWA_CADASTRO_GOOGLE"
@@ -346,9 +370,7 @@ def login_google():
     session.permanent = True
     write_audit(row["id"], row["empresa_id"], action,
                 f"email={row['email']}; metodo=google")
-    return jsonify({"ok": True, "cliente": {
-        "id": row["id"], "nome": row["nome"], "email": row["email"],
-    }})
+    return jsonify({"ok": True, "cliente": _cliente_publico(row)})
 
 
 @cliente_api_bp.route("/logout", methods=["POST"])
@@ -361,6 +383,73 @@ def logout():
     if customer_id:
         write_audit(customer_id, empresa_id, "PWA_LOGOUT", "Cliente encerrou sessao.")
     return jsonify({"ok": True})
+
+
+@cliente_api_bp.route("/perfil", methods=["GET"])
+def obter_perfil():
+    """Retorna os dados do cliente autenticado para a tela de perfil."""
+    customer_id = _require_client_login()
+    row = master_db().execute(
+        "SELECT id, nome, email, cpf_cnpj, telefone, endereco_entrega, "
+        "empresa_id, ativo FROM clientes_pwa WHERE id=?",
+        (customer_id,),
+    ).fetchone()
+    if not row or not row["ativo"]:
+        abort(401, "Necessario fazer login.")
+    return jsonify({"ok": True, "cliente": _cliente_publico(row)})
+
+
+@cliente_api_bp.route("/perfil", methods=["PUT", "POST"])
+def atualizar_perfil():
+    """Atualiza CPF/CNPJ, telefone e endereco de entrega do cliente."""
+    customer_id = _require_client_login()
+    data = request.get_json(silent=True) or {}
+    cpf_cnpj_raw = str(data.get("cpf_cnpj", "")).strip()
+    telefone = str(data.get("telefone", "")).strip()
+    endereco = str(data.get("endereco_entrega", "")).strip()
+
+    cpf_cnpj = normalize_document(cpf_cnpj_raw) if cpf_cnpj_raw else ""
+    if cpf_cnpj and len(cpf_cnpj) not in (11, 14):
+        return jsonify({"ok": False, "erro": "CPF/CNPJ invalido."}), 400
+    if len(telefone) > 30:
+        return jsonify({"ok": False, "erro": "Telefone invalido."}), 400
+    if len(endereco) > 300:
+        return jsonify({"ok": False, "erro": "Endereco muito longo."}), 400
+
+    db = master_db()
+    row = db.execute(
+        "SELECT id, nome, email, empresa_id, ativo FROM clientes_pwa WHERE id=?",
+        (customer_id,),
+    ).fetchone()
+    if not row or not row["ativo"]:
+        abort(401, "Necessario fazer login.")
+    if cpf_cnpj and db.execute(
+            "SELECT id FROM clientes_pwa WHERE cpf_cnpj=? AND id<>?",
+            (cpf_cnpj, customer_id)).fetchone():
+        return jsonify({"ok": False, "erro": "CPF/CNPJ ja cadastrado."}), 409
+    try:
+        db.execute(
+            "UPDATE clientes_pwa SET cpf_cnpj=?, telefone=?, endereco_entrega=? "
+            "WHERE id=?",
+            (cpf_cnpj, telefone, endereco, customer_id),
+        )
+        db.commit()
+    except sqlite3.IntegrityError:
+        db.rollback()
+        return jsonify({"ok": False, "erro": "CPF/CNPJ ja cadastrado."}), 409
+    except Exception:
+        db.rollback()
+        current_app.logger.exception("Falha ao atualizar perfil do cliente PWA.")
+        return jsonify({"ok": False, "erro": "Nao foi possivel salvar."}), 500
+
+    write_audit(customer_id, row["empresa_id"], "PWA_PERFIL_ATUALIZADO",
+                "Dados de perfil atualizados pelo cliente.")
+    return jsonify({"ok": True, "cliente": {
+        "id": row["id"], "nome": row["nome"], "email": row["email"],
+        "cpf_cnpj": cpf_cnpj, "telefone": telefone,
+        "endereco_entrega": endereco,
+        "perfil_completo": _perfil_completo(cpf_cnpj, telefone, endereco),
+    }})
 
 
 @cliente_api_bp.route("/lojas", methods=["GET"])
@@ -462,6 +551,19 @@ def criar_pedido():
     empresa_id = session.get("customer_empresa_id")
     if not empresa_id:
         abort(400, "Cliente sem empresa vinculada.")
+
+    cliente_row = master_db().execute(
+        "SELECT cpf_cnpj, telefone, endereco_entrega FROM clientes_pwa WHERE id=?",
+        (customer_id,),
+    ).fetchone()
+    if not cliente_row or not _perfil_completo(
+            cliente_row["cpf_cnpj"], cliente_row["telefone"],
+            cliente_row["endereco_entrega"]):
+        return jsonify({
+            "ok": False,
+            "erro": "Complete seu cadastro (CPF/CNPJ, telefone e endereco de entrega) antes de finalizar o pedido.",
+            "codigo": "CADASTRO_INCOMPLETO",
+        }), 403
 
     data = request.get_json(silent=True) or {}
     itens = data.get("itens", [])

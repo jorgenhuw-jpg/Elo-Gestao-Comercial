@@ -29,6 +29,8 @@
 <script src="/pwa/js/auth.js?v=20261215"></script>
 <script src="/pwa/js/app.js?v=20261215"></script>
 <script>
+exigirCadastroCompleto();
+
 async function carregarLojas() {
   try {
     const dados = await listarLojas();
@@ -68,7 +70,10 @@ async function selecionarLoja(empresaId, dbKey) {
   }
   localStorage.setItem("plift_empresa_id", empresaId);
   localStorage.setItem("plift_db_key", dbKey);
-  window.location.href = "/pwa/catalogo.html";
+  const cliente = obterCliente();
+  window.location.href = cliente && cliente.perfil_completo === false
+    ? "/pwa/completar-cadastro.html"
+    : "/pwa/catalogo.html";
 }
 
 carregarLojas();

@@ -33,11 +33,10 @@
     <h4 class="mt-3">Forma de pagamento prevista</h4>
     <div class="form-group">
       <select class="form-control" id="formaPagamento">
-        <option value="DINHEIRO">Dinheiro na entrega</option>
-        <option value="PIX">Pix na entrega</option>
-        <option value="CARTAO">Cartão na entrega</option>
-        <option value="DEBITO">Débito na entrega</option>
-        <option value="CREDITO">Crédito na entrega</option>
+        <option value="DINHEIRO">Dinheiro</option>
+        <option value="PIX">Pix</option>
+        <option value="DEBITO">Débito</option>
+        <option value="CREDITO">Crédito</option>
       </select>
     </div>
   </div>
@@ -53,7 +52,10 @@
     </div>
   </div>
 
-  <button class="btn-plift mt-4" id="btnConfirmar">Confirmar pedido</button>
+  <div class="pedido-acoes">
+    <a href="/pwa/carrinho.html" class="btn-plift">← Voltar</a>
+    <button class="btn-plift" id="btnConfirmar">Confirmar pedido</button>
+  </div>
 </div>
 
 <script src="/pwa/js/api.js?v=20261215"></script>
@@ -64,6 +66,7 @@ const cliente = obterCliente();
 if (!cliente) {
   window.location.href = "/pwa/index.html";
 }
+exigirCadastroCompleto();
 
 // Lê desconto do cupom salvo pelo carrinho
 const descontoCupom = parseInt(localStorage.getItem("plift_desconto_cupom") || "0", 10);

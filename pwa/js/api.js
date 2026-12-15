@@ -58,6 +58,18 @@ async function logoutCliente() {
   return apiRequest("/logout", { method: "POST" });
 }
 
+// ----- Perfil do cliente -----
+async function obterPerfil() {
+  return apiRequest("/perfil");
+}
+
+async function atualizarPerfil(dados) {
+  return apiRequest("/perfil", {
+    method: "PUT",
+    body: JSON.stringify(dados),
+  });
+}
+
 async function estaLogado() {
   try {
     // Tenta listar pedidos; se der 401, não está logado

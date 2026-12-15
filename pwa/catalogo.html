@@ -28,6 +28,8 @@
     <span id="totalCarrinho">R$ 0,00</span>
   </div>
 
+  <a href="/pwa/carrinho.html" class="btn-plift btn-cart" style="display:none;">🛒 Ir para o carrinho</a>
+
   <nav class="nav-bottom">
     <a href="/pwa/meus-pedidos.html"><span class="icon">📦</span><span>Pedidos</span></a>
     <a href="/pwa/carrinho.html"><span class="icon">🛒</span><span>Carrinho</span></a>
@@ -45,6 +47,7 @@ const dbKey = localStorage.getItem("plift_db_key");
 if (!empresaId) {
   window.location.href = "/pwa/lojas.html";
 }
+exigirCadastroCompleto();
 
 atualizarBadgeCarrinho();
 document.getElementById("totalCarrinho").textContent = fmtCents(totalCarrinho());

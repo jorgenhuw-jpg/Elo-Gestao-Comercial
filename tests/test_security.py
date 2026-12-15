@@ -2026,6 +2026,22 @@ class SecurityTests(unittest.TestCase):
             self.assertIsNotNone(audit)
             customer_id = row["id"]
 
+        # Sem cadastro completo o pedido e recusado.
+        bloqueado = self.client.post("/api/cliente/pedidos", json={
+            "itens": [{"produto_id": 1, "qty": 1}],
+            "forma_pagamento_prevista": "PIX",
+        })
+        self.assertEqual(bloqueado.status_code, 403)
+        self.assertEqual(bloqueado.get_json()["codigo"], "CADASTRO_INCOMPLETO")
+
+        completado = self.client.put("/api/cliente/perfil", json={
+            "cpf_cnpj": "123.456.789-01",
+            "telefone": "(11) 99999-8888",
+            "endereco_entrega": "Rua A, 123 - Centro",
+        })
+        self.assertEqual(completado.status_code, 200)
+        self.assertTrue(completado.get_json()["cliente"]["perfil_completo"])
+
         pedido = self.client.post("/api/cliente/pedidos", json={
             "itens": [{"produto_id": 1, "qty": 1}],
             "forma_pagamento_prevista": "PIX",
@@ -2063,6 +2079,100 @@ class SecurityTests(unittest.TestCase):
         )
         with self.client.session_transaction() as saved:
             self.assertIsNone(saved["customer_empresa_id"])
+
+    def test_customer_profile_update_requires_login_and_saves_fields(self):
+        self.assertEqual(self.client.get("/api/cliente/perfil").status_code, 401)
+        self.assertEqual(
+            self.client.put("/api/cliente/perfil",
+                            json={"telefone": "1199"}).status_code, 401,
+        )
+
+        email, sub = "perfil.google@example.com", "google-sub-perfil"
+        self.assertEqual(self._google_login(email=email, sub=sub).status_code, 200)
+
+        empty = self.client.get("/api/cliente/perfil")
+        self.assertEqual(empty.status_code, 200)
+        self.assertEqual(empty.get_json()["cliente"]["cpf_cnpj"], "")
+        self.assertFalse(empty.get_json()["cliente"]["perfil_completo"])
+
+        first_login = self._google_login(email=email, sub=sub)
+        self.assertEqual(first_login.status_code, 200)
+        self.assertFalse(first_login.get_json()["cliente"]["perfil_completo"])
+
+        saved = self.client.put("/api/cliente/perfil", json={
+            "cpf_cnpj": "123.456.789-01",
+            "telefone": "(11) 99999-8888",
+            "endereco_entrega": "Rua A, 123 - Centro",
+        })
+        self.assertEqual(saved.status_code, 200)
+        cliente = saved.get_json()["cliente"]
+        self.assertEqual(cliente["cpf_cnpj"], "12345678901")
+        self.assertEqual(cliente["telefone"], "(11) 99999-8888")
+        self.assertEqual(cliente["endereco_entrega"], "Rua A, 123 - Centro")
+        self.assertTrue(cliente["perfil_completo"])
+
+        loaded = self.client.get("/api/cliente/perfil").get_json()["cliente"]
+        self.assertEqual(loaded["cpf_cnpj"], "12345678901")
+        self.assertEqual(loaded["endereco_entrega"], "Rua A, 123 - Centro")
+
+        relogin = self._google_login(email=email, sub=sub)
+        self.assertEqual(relogin.status_code, 200)
+        self.assertEqual(
+            relogin.get_json()["cliente"]["telefone"], "(11) 99999-8888")
+
+        with self.app.app_context():
+            row = master_db().execute(
+                "SELECT cpf_cnpj, telefone, endereco_entrega FROM clientes_pwa "
+                "WHERE email=?",
+                (email,),
+            ).fetchone()
+            self.assertEqual(row["cpf_cnpj"], "12345678901")
+            self.assertEqual(row["endereco_entrega"], "Rua A, 123 - Centro")
+
+    def test_customer_profile_rejects_invalid_or_duplicate_document(self):
+        email, sub = "perfil.b@example.com", "google-sub-perfil-b"
+        self.assertEqual(self._google_login(email=email, sub=sub).status_code, 200)
+
+        invalid = self.client.put("/api/cliente/perfil", json={"cpf_cnpj": "123"})
+        self.assertEqual(invalid.status_code, 400)
+
+        self.master_change(
+            "INSERT INTO clientes_pwa(nome,email,senha_hash,cpf_cnpj) "
+            "VALUES(?,?,?,?)",
+            ("Outro Cliente", "outro.perfil@example.com", "hash", "98765432100"),
+        )
+        duplicate = self.client.put(
+            "/api/cliente/perfil", json={"cpf_cnpj": "987.654.321-00"})
+        self.assertEqual(duplicate.status_code, 409)
+
+    def test_customer_profile_requires_all_fields_for_completeness(self):
+        email = "perfil.c@example.com"
+        self.assertEqual(
+            self._google_login(email=email, sub="google-sub-perfil-c").status_code,
+            200,
+        )
+        sem_endereco = self.client.put("/api/cliente/perfil", json={
+            "cpf_cnpj": "12345678901",
+            "telefone": "11999998888",
+            "endereco_entrega": "",
+        })
+        self.assertEqual(sem_endereco.status_code, 200)
+        self.assertFalse(sem_endereco.get_json()["cliente"]["perfil_completo"])
+
+        sem_telefone = self.client.put("/api/cliente/perfil", json={
+            "cpf_cnpj": "12345678901",
+            "telefone": "123",
+            "endereco_entrega": "Rua A, 123",
+        })
+        self.assertEqual(sem_telefone.status_code, 200)
+        self.assertFalse(sem_telefone.get_json()["cliente"]["perfil_completo"])
+
+        completo = self.client.put("/api/cliente/perfil", json={
+            "cpf_cnpj": "12345678901",
+            "telefone": "11999998888",
+            "endereco_entrega": "Rua A, 123",
+        })
+        self.assertTrue(completo.get_json()["cliente"]["perfil_completo"])
 
     def test_admin_sees_store_link_only_when_pwa_is_enabled(self):
         with self.app.app_context():

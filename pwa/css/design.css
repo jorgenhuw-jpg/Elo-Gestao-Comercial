@@ -82,6 +82,11 @@ html, body {
   flex: 1;
 }
 
+/* Espaço entre a busca e a lista de produtos do catálogo */
+#listaProdutos {
+  margin-top: 1.75rem;
+}
+
 /* Inputs */
 .form-control {
   width: 100%;
@@ -109,6 +114,8 @@ html, body {
 
 /* Botões */
 .btn-plift {
+  display: inline-block;
+  font-family: inherit;
   background: var(--accent);
   border: none;
   border-radius: 12px;
@@ -116,12 +123,90 @@ html, body {
   font-size: 1rem;
   font-weight: 700;
   padding: 0.95rem 1rem;
+  text-align: center;
+  text-decoration: none;
   cursor: pointer;
   box-shadow: 0 0 20px rgba(255, 99, 56, 0.35);
   transition: transform 0.15s, box-shadow 0.15s;
 }
+a.btn-plift,
+a.btn-plift:visited,
+a.btn-plift:hover {
+  color: #fff;
+  text-decoration: none;
+}
 .btn-plift:active { transform: scale(0.98); }
 .btn-plift:disabled { opacity: 0.6; cursor: not-allowed; transform: none; }
+
+/* Botão "Ir para o carrinho" (laranja queimado) */
+.btn-cart {
+  display: block;
+  width: 100%;
+  margin-top: 1rem;
+  text-align: center;
+  text-decoration: none;
+  color: #fff;
+}
+
+/* Link de saída na tela de cadastro obrigatório */
+.cadastro-sair {
+  margin-top: 1rem;
+  text-align: center;
+}
+.cadastro-sair .btn-back {
+  margin-bottom: 0;
+  background: transparent;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+/* Botão de salvar do perfil */
+.btn-salvar-perfil {
+  display: block;
+  width: 100%;
+  margin-top: 0.75rem;
+}
+
+/* Ações do carrinho/pedido: Voltar e ação principal na mesma linha, à direita */
+.carrinho-acoes,
+.pedido-acoes {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 0.75rem;
+  margin-top: 1rem;
+  flex-wrap: wrap;
+}
+/* Ações do perfil: Voltar e Sair na mesma linha, à direita */
+.perfil-acoes {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 0.75rem;
+  margin-top: 1.75rem;
+  flex-wrap: wrap;
+}
+
+/* Botão de voltar (cabeçalho das telas internas) */
+.btn-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin-bottom: 1.25rem;
+  padding: 0.5rem 0.9rem;
+  background: transparent;
+  border: 1px solid var(--edge);
+  border-radius: 10px;
+  color: var(--ink);
+  font-size: 0.9rem;
+  font-weight: 600;
+  text-decoration: none;
+  transition: border-color 0.2s, color 0.2s;
+}
+.btn-back:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
 
 .btn-outline-secondary {
   background: transparent;

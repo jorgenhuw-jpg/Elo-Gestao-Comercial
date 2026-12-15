@@ -30,6 +30,8 @@
 <script src="/pwa/js/auth.js?v=20261215"></script>
 <script src="/pwa/js/app.js?v=20261215"></script>
 <script>
+exigirCadastroCompleto();
+
 const urlParams = new URLSearchParams(window.location.search);
 const codigoPedido = urlParams.get("pedido") || "";
 
