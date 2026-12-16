@@ -86,7 +86,7 @@
 				</form>
 			</li>
 			{% else %}
-			<li class="text-secondary">Nenhum complemento neste grupo.</li>
+			<li class="text-secondary">Nenhum complemento neste grupo. Adicione ao menos uma opção para ela aparecer no app do cliente.</li>
 			{% endfor %}
 		</ul>
 		<form method="post" action="{{ url_for('catalog.option_create', gid=g.id) }}" class="row g-2 align-items-end">
