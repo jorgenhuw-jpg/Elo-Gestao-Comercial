@@ -653,7 +653,7 @@ def criar_pedido():
         abort(400, "Cliente sem empresa vinculada.")
 
     cliente_row = master_db().execute(
-        "SELECT cpf_cnpj, telefone, endereco_entrega FROM clientes_pwa WHERE id=?",
+        "SELECT nome, cpf_cnpj, telefone, endereco_entrega FROM clientes_pwa WHERE id=?",
         (customer_id,),
     ).fetchone()
     if not cliente_row or not _perfil_completo(
@@ -668,10 +668,28 @@ def criar_pedido():
     data = request.get_json(silent=True) or {}
     itens = data.get("itens", [])
     forma_pagamento = str(data.get("forma_pagamento_prevista", "")).strip()
-    endereco = str(data.get("endereco_entrega", "")).strip()
     observacoes = str(data.get("observacoes", "")).strip()
     cupom_codigo = str(data.get("cupom_codigo", "")).strip().upper()
     cupom_desconto_cents = int(data.get("cupom_desconto_cents", 0) or 0)
+
+    # Tipo de consumo: LOJA (cliente consume no local) ou ENTREGA (padrão,
+    # mantém compatibilidade com pedidos feitos por versões antigas do PWA).
+    tipo_consumo = str(data.get("tipo_consumo", "ENTREGA")).strip().upper()
+    if tipo_consumo not in ("LOJA", "ENTREGA"):
+        return jsonify({"ok": False, "erro": "Tipo de consumo invalido."}), 400
+
+    cliente_nome = str(data.get("cliente_nome", "")).strip() or (cliente_row["nome"] or "")
+    cliente_telefone = str(data.get("cliente_telefone", "")).strip() or (cliente_row["telefone"] or "")
+    endereco = str(data.get("endereco_entrega", "")).strip() if tipo_consumo == "ENTREGA" else ""
+    if tipo_consumo == "ENTREGA" and not endereco:
+        endereco = cliente_row["endereco_entrega"] or ""
+
+    if not cliente_nome:
+        return jsonify({"ok": False, "erro": "Informe o nome do cliente."}), 400
+    if tipo_consumo == "ENTREGA" and not cliente_telefone:
+        return jsonify({"ok": False, "erro": "Informe o telefone do cliente."}), 400
+    if tipo_consumo == "ENTREGA" and not endereco:
+        return jsonify({"ok": False, "erro": "Informe o endereço de entrega."}), 400
 
     if not itens or not isinstance(itens, list):
         return jsonify({"ok": False, "erro": "Informe ao menos um item."}), 400
@@ -712,9 +730,11 @@ def criar_pedido():
         codigo = "PWA" + secrets.token_hex(6).upper()
         cur = db.execute(
             "INSERT INTO pedidos_pwa(codigo, cliente_id, status, total_cents,"
-            " forma_pagamento_prevista, endereco_entrega, observacoes)"
-            " VALUES(?,?,'PENDENTE',?,?,?,?)",
-            (codigo, customer_id, total_cents, forma_pagamento, endereco, observacoes),
+            " forma_pagamento_prevista, endereco_entrega, observacoes,"
+            " tipo_consumo, cliente_nome, cliente_telefone)"
+            " VALUES(?,?,'PENDENTE',?,?,?,?,?,?,?)",
+            (codigo, customer_id, total_cents, forma_pagamento, endereco, observacoes,
+             tipo_consumo, cliente_nome, cliente_telefone),
         )
         pedido_id = cur.lastrowid
         db.executemany(
@@ -737,7 +757,7 @@ def criar_pedido():
         db.close()
     return jsonify({"ok": True, "pedido": {
         "id": pedido_id, "codigo": codigo, "status": "PENDENTE",
-        "total_cents": total_cents,
+        "total_cents": total_cents, "tipo_consumo": tipo_consumo,
     }}), 201
 
 
@@ -752,7 +772,7 @@ def listar_pedidos():
     try:
         rows = db.execute(
             "SELECT id, codigo, status, total_cents, forma_pagamento_prevista,"
-            " criado_em FROM pedidos_pwa WHERE cliente_id=? ORDER BY criado_em DESC",
+            " tipo_consumo, criado_em FROM pedidos_pwa WHERE cliente_id=? ORDER BY criado_em DESC",
             (customer_id,),
         ).fetchall()
     finally:
@@ -761,6 +781,7 @@ def listar_pedidos():
         {"id": r["id"], "codigo": r["codigo"], "status": r["status"],
          "total_cents": r["total_cents"],
          "forma_pagamento_prevista": r["forma_pagamento_prevista"],
+         "tipo_consumo": r["tipo_consumo"] or "ENTREGA",
          "criado_em": r["criado_em"]} for r in rows
     ]})
 
@@ -791,6 +812,9 @@ def detalhe_pedido(pedido_id):
         "id": pedido["id"], "codigo": pedido["codigo"], "status": pedido["status"],
         "total_cents": pedido["total_cents"],
         "forma_pagamento_prevista": pedido["forma_pagamento_prevista"],
+        "tipo_consumo": pedido["tipo_consumo"] or "ENTREGA",
+        "cliente_nome": pedido["cliente_nome"] or "",
+        "cliente_telefone": pedido["cliente_telefone"] or "",
         "endereco_entrega": pedido["endereco_entrega"],
         "observacoes": pedido["observacoes"],
         "criado_em": pedido["criado_em"],

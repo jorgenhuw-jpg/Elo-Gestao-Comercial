@@ -216,7 +216,9 @@ CREATE TABLE IF NOT EXISTS pedidos_pwa (
  forma_pagamento_prevista TEXT NOT NULL DEFAULT '', endereco_entrega TEXT NOT NULL DEFAULT '',
  observacoes TEXT NOT NULL DEFAULT '', criado_em TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
  atualizado_em TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
- payment_provider TEXT, payment_external_id TEXT, payment_status TEXT DEFAULT 'PENDING'
+ payment_provider TEXT, payment_external_id TEXT, payment_status TEXT DEFAULT 'PENDING',
+ tipo_consumo TEXT NOT NULL DEFAULT 'ENTREGA', cliente_nome TEXT NOT NULL DEFAULT '',
+ cliente_telefone TEXT NOT NULL DEFAULT ''
 );
 CREATE TABLE IF NOT EXISTS itens_pedido_pwa (
  id INTEGER PRIMARY KEY, pedido_id INTEGER NOT NULL REFERENCES pedidos_pwa(id) ON DELETE CASCADE,
@@ -666,6 +668,33 @@ def migrate_tenants(app):
                 ("payment_external_id", "TEXT"),
                 ("payment_status", "TEXT DEFAULT 'PENDING'"),
             ))
+            # Tipo de consumo (na loja/entrega) e contato usado no pedido PWA.
+            pedido_columns = {
+                item["name"] for item in conn.execute("PRAGMA table_info(pedidos_pwa)")
+            }
+            missing_consumo_columns = [
+                c for c in ("tipo_consumo", "cliente_nome", "cliente_telefone")
+                if c not in pedido_columns
+            ]
+            consumo_backup = None
+            if missing_consumo_columns:
+                conn.commit()
+                consumo_backup = _backup_tenant(
+                    conn, app.config["TENANT_DIR"], key, "pre-tipo-consumo"
+                )
+                conn.commit()
+            _ensure_columns(conn, "pedidos_pwa", (
+                ("tipo_consumo", "TEXT NOT NULL DEFAULT 'ENTREGA'"),
+                ("cliente_nome", "TEXT NOT NULL DEFAULT ''"),
+                ("cliente_telefone", "TEXT NOT NULL DEFAULT ''"),
+            ))
+            if missing_consumo_columns:
+                conn.execute(
+                    "INSERT INTO system_events(event, detail) VALUES(?,?)",
+                    ("TIPO_CONSUMO_MIGRATION",
+                     f"Colunas incluídas: {', '.join(missing_consumo_columns)}. "
+                     f"Cópia anterior: {consumo_backup}"),
+                )
             if missing_order_tables or missing_checkout_order:
                 changes = []
                 if missing_order_tables:

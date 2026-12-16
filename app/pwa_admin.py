@@ -85,10 +85,12 @@ def pedidos_online():
         for row in rows:
             d = dict(row)
             cliente = master_db().execute(
-                "SELECT nome, email FROM clientes_pwa WHERE id=?", (d["cliente_id"],)
+                "SELECT nome, email, telefone FROM clientes_pwa WHERE id=?", (d["cliente_id"],)
             ).fetchone()
-            d["cliente_nome"] = cliente["nome"] if cliente else "—"
+            d["cliente_nome"] = d.get("cliente_nome") or (cliente["nome"] if cliente else "—")
             d["cliente_email"] = cliente["email"] if cliente else ""
+            d["cliente_telefone"] = d.get("cliente_telefone") or (cliente["telefone"] if cliente else "")
+            d["consumo_label"] = "Na loja" if d.get("tipo_consumo") == "LOJA" else "Entrega"
             resultado.append(d)
         rows = resultado
     finally:

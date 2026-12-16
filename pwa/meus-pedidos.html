@@ -5,7 +5,7 @@
 <title>Meus pedidos · Plift Sys</title>
 <link rel="manifest" href="/pwa/manifest.json">
 <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-sRIl4kxILFvY47J16cr9ZwB07vP4J8+LH7qKQnuqkuIAvNWLzeN8tE5YBujZqJLB" crossorigin="anonymous">
-<link href="/pwa/css/design.css?v=20261216" rel="stylesheet">
+<link href="/pwa/css/design.css?v=20261216d" rel="stylesheet">
 </head>
 <body>
 <div class="bg-circuit"></div>
@@ -26,9 +26,9 @@
   </nav>
 </div>
 
-<script src="/pwa/js/api.js?v=20261216"></script>
-<script src="/pwa/js/auth.js?v=20261216"></script>
-<script src="/pwa/js/app.js?v=20261216"></script>
+<script src="/pwa/js/api.js?v=20261216d"></script>
+<script src="/pwa/js/auth.js?v=20261216d"></script>
+<script src="/pwa/js/app.js?v=20261216d"></script>
 <script>
 const cliente = obterCliente();
 if (!cliente) {
@@ -94,7 +94,7 @@ async function carregarPedidos() {
           <div class="order-item" style="border:none;padding:0;">
             <div>
               <div class="order-item-name">${fmtCents(p.total_cents)} total</div>
-              <div class="order-item-qty">${p.forma_pagamento_prevista || "-"} - ${p.criado_em}</div>
+              <div class="order-item-qty">${p.tipo_consumo === "LOJA" ? "Consumo na loja" : "Entrega"} · ${p.forma_pagamento_prevista || "-"} · ${p.criado_em}</div>
               ${pagamentoHtml}
             </div>
           </div>

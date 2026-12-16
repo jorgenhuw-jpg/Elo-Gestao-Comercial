@@ -16,7 +16,7 @@
         <table class="table align-middle">
             <thead>
                 <tr>
-                    <th>Pedido</th><th>Cliente</th><th>Status</th><th>Total</th><th>Pagamento previsto</th><th>Criado em</th><th>Ações</th>
+                    <th>Pedido</th><th>Cliente</th><th>Consumo</th><th>Status</th><th>Total</th><th>Pagamento previsto</th><th>Criado em</th><th>Ações</th>
                 </tr>
             </thead>
             <tbody>
@@ -24,6 +24,7 @@
                 <tr>
                     <td class="fw-semibold">#{{ p.codigo }}</td>
                     <td>{{ p.cliente_nome or '—' }}<br><small class="text-secondary">{{ p.cliente_email or '' }}</small></td>
+                    <td><span class="badge text-bg-light">{{ p.consumo_label or 'Entrega' }}</span></td>
                     <td>
                         <span class="badge text-bg-{{
                             'warning' if p.status == 'PENDENTE' else
@@ -79,7 +80,14 @@
                     </td>
                 </tr>
                 <tr class="table-light">
-                    <td colspan="7">
+                    <td colspan="8">
+                        <div class="small text-secondary mb-1">
+                            {% if p.tipo_consumo == 'LOJA' %}
+                            Consumo na loja · {{ p.cliente_nome or '—' }}
+                            {% else %}
+                            Entrega · {{ p.cliente_nome or '—' }}{% if p.cliente_telefone %} · Tel: {{ p.cliente_telefone }}{% endif %}{% if p.endereco_entrega %} · {{ p.endereco_entrega }}{% endif %}
+                            {% endif %}
+                        </div>
                         <small class="text-secondary">Itens do pedido</small>
                         <ul class="mb-0 ps-3">
                             {% for item in itens_por_pedido.get(p.id, []) %}

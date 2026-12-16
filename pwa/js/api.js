@@ -98,7 +98,7 @@ async function listarProdutos(empresaId) {
 }
 
 // ----- Pedidos -----
-async function criarPedido(itens, formaPagamento, endereco, observacoes = "", cupomCodigo = "", cupomDescontoCents = 0) {
+async function criarPedido(itens, formaPagamento, endereco, observacoes = "", cupomCodigo = "", cupomDescontoCents = 0, extras = {}) {
   return apiRequest("/pedidos", {
     method: "POST",
     body: JSON.stringify({
@@ -108,6 +108,9 @@ async function criarPedido(itens, formaPagamento, endereco, observacoes = "", cu
       observacoes,
       cupom_codigo: cupomCodigo,
       cupom_desconto_cents: cupomDescontoCents,
+      tipo_consumo: extras.tipoConsumo || "ENTREGA",
+      cliente_nome: extras.nome || "",
+      cliente_telefone: extras.telefone || "",
     }),
   });
 }

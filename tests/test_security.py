@@ -2055,6 +2055,70 @@ class SecurityTests(unittest.TestCase):
             )[0], 1,
         )
 
+    def test_pedido_pwa_registra_tipo_de_consumo(self):
+        self.assertEqual(self._google_login().status_code, 200)
+        key = self._db_key(self.company)
+        self.master_change(
+            "UPDATE companies SET pwa_pedidos_ativo=1 WHERE id=?", (self.company,))
+        self.assertEqual(
+            self.client.post("/api/cliente/empresa", json={"db_key": key}).status_code, 200)
+        self.assertEqual(self.client.put("/api/cliente/perfil", json={
+            "cpf_cnpj": "123.456.789-01",
+            "telefone": "(11) 99999-8888",
+            "endereco_entrega": "Rua A, 123 - Centro",
+        }).status_code, 200)
+
+        # Consumo na loja: não exige endereço na finalização e usa o telefone do cadastro.
+        na_loja = self.client.post("/api/cliente/pedidos", json={
+            "itens": [{"produto_id": 1, "qty": 1}],
+            "forma_pagamento_prevista": "PIX",
+            "tipo_consumo": "LOJA",
+            "cliente_nome": "Cliente Link",
+        })
+        self.assertEqual(na_loja.status_code, 201)
+        self.assertEqual(na_loja.get_json()["pedido"]["tipo_consumo"], "LOJA")
+        pedido = self.tenant_row(
+            "SELECT tipo_consumo, cliente_nome, cliente_telefone, endereco_entrega "
+            "FROM pedidos_pwa WHERE codigo=?",
+            (na_loja.get_json()["pedido"]["codigo"],),
+        )
+        self.assertEqual(pedido["tipo_consumo"], "LOJA")
+        self.assertEqual(pedido["endereco_entrega"], "")
+        self.assertEqual(pedido["cliente_nome"], "Cliente Link")
+        self.assertEqual(pedido["cliente_telefone"], "(11) 99999-8888")
+
+        # Entrega: usa nome, telefone e endereço informados no checkout.
+        entrega = self.client.post("/api/cliente/pedidos", json={
+            "itens": [{"produto_id": 1, "qty": 1}],
+            "forma_pagamento_prevista": "DINHEIRO",
+            "tipo_consumo": "ENTREGA",
+            "cliente_nome": "Cliente Link",
+            "cliente_telefone": "(11) 97777-6666",
+            "endereco_entrega": "Rua B, 45 - Jardins",
+        })
+        self.assertEqual(entrega.status_code, 201)
+        pedido = self.tenant_row(
+            "SELECT tipo_consumo, cliente_telefone, endereco_entrega "
+            "FROM pedidos_pwa WHERE codigo=?",
+            (entrega.get_json()["pedido"]["codigo"],),
+        )
+        self.assertEqual(pedido["tipo_consumo"], "ENTREGA")
+        self.assertEqual(pedido["cliente_telefone"], "(11) 97777-6666")
+        self.assertEqual(pedido["endereco_entrega"], "Rua B, 45 - Jardins")
+
+        invalido = self.client.post("/api/cliente/pedidos", json={
+            "itens": [{"produto_id": 1, "qty": 1}],
+            "forma_pagamento_prevista": "PIX",
+            "tipo_consumo": "RETIRADA",
+        })
+        self.assertEqual(invalido.status_code, 400)
+
+        # A loja vê o tipo de consumo na listagem dos pedidos.
+        self.login()
+        resposta = self.client.get("/pwa/pedidos")
+        self.assertEqual(resposta.status_code, 200)
+        self.assertIn(b"Na loja", resposta.data)
+
     def test_gestor_configura_foto_e_complementos_do_produto(self):
         self.login()
         self.client.get("/products")

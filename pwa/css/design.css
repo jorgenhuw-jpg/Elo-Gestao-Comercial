@@ -111,6 +111,7 @@ html, body {
   color: var(--sub);
 }
 .form-group { margin-bottom: 1rem; }
+[hidden] { display: none !important; }
 
 /* Botões */
 .btn-plift {
