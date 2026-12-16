@@ -21,8 +21,8 @@
 			<div class="col-md-2"><label class="form-label">Categoria</label><input class="form-control" name="category" value="{{ editing.category if editing else '' }}"></div>
 			<div class="col-md-2"><label class="form-label">Venda (R$) *</label><input class="form-control" name="price" required inputmode="decimal" value="{{ '%.2f'|format(editing.price_cents/100)|replace('.',',') if editing else '' }}"></div>
 			<div class="col-md-2"><label class="form-label">Custo (R$)</label><input class="form-control" name="cost" inputmode="decimal" value="{{ '%.2f'|format(editing.cost_cents/100)|replace('.',',') if editing else '0' }}"></div>
-			<div class="col-md-2"><label class="form-label">Estoque</label><input class="form-control" name="stock" type="number" step="1" min="0" value="{{ editing.stock if editing else '0' }}"></div>
-			<div class="col-md-2"><label class="form-label">Alerta no mínimo</label><input class="form-control" name="min_stock" type="number" step="1" min="0" value="{{ editing.min_stock if editing else '0' }}"></div>
+			<div class="col-md-2"><label class="form-label">Estoque</label><input class="form-control" name="stock" type="number" step="1" min="0" value="{{ (editing.stock if editing and editing.stock is not none else 0)|int }}"></div>
+			<div class="col-md-2"><label class="form-label">Alerta no mínimo</label><input class="form-control" name="min_stock" type="number" step="1" min="0" value="{{ (editing.min_stock if editing and editing.min_stock is not none else 0)|int }}"></div>
 			<div class="col-md-2">
 				<label class="form-label">Foto do produto</label>
 				<input class="form-control" type="file" name="image" accept="image/jpeg,image/png,image/webp">

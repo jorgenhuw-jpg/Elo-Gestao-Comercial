@@ -304,10 +304,11 @@ a.btn-plift:hover {
   padding: 1.25rem;
   margin-bottom: 1rem;
   display: flex;
-  justify-content: space-between;
+  justify-content: flex-start;
   align-items: center;
   gap: 1rem;
 }
+.product-info { flex: 1; min-width: 0; }
 .product-name { color: var(--ink); font-weight: 600; }
 .product-price { color: var(--accent); font-weight: 700; }
 .product-stock { color: var(--sub); font-size: 0.85rem; }

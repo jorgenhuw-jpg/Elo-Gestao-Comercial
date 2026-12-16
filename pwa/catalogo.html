@@ -5,7 +5,7 @@
 <title>Catálogo · Plift Sys</title>
 <link rel="manifest" href="/pwa/manifest.json">
 <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-sRIl4kxILFvY47J16cr9ZwB07vP4J8+LH7qKQnuqkuIAvNWLzeN8tE5YBujZqJLB" crossorigin="anonymous">
-<link href="/pwa/css/design.css?v=20261216" rel="stylesheet">
+<link href="/pwa/css/design.css?v=20261216b" rel="stylesheet">
 </head>
 <body>
 <div class="bg-circuit"></div>
@@ -78,9 +78,9 @@
   </nav>
 </div>
 
-<script src="/pwa/js/api.js?v=20261216"></script>
-<script src="/pwa/js/auth.js?v=20261216"></script>
-<script src="/pwa/js/app.js?v=20261216"></script>
+<script src="/pwa/js/api.js?v=20261216b"></script>
+<script src="/pwa/js/auth.js?v=20261216b"></script>
+<script src="/pwa/js/app.js?v=20261216b"></script>
 <script>
 const empresaId = localStorage.getItem("plift_empresa_id");
 let produtos = [];
@@ -117,15 +117,15 @@ function renderProdutos(lista) {
       const imagem = p.imagem_url || "";
       html += `
         <div class="product-card">
-          <div class="product-info">
-            <div class="product-name">${escapeHtml(p.nome)}</div>
-            <div class="product-price">${fmtCents(p.preco_cents)}</div>
-          </div>
           <button type="button" class="product-thumb" data-acao="imagem" data-id="${p.id}" title="Ampliar foto">
             ${imagem
               ? `<img src="${escapeHtml(imagem)}" alt="Foto de ${escapeHtml(p.nome)}">`
               : '<span class="thumb-placeholder">📷</span>'}
           </button>
+          <div class="product-info">
+            <div class="product-name">${escapeHtml(p.nome)}</div>
+            <div class="product-price">${fmtCents(p.preco_cents)}</div>
+          </div>
           <button type="button" class="btn-plift" data-acao="opcoes" data-id="${p.id}">Selecionar</button>
         </div>
       `;
@@ -149,8 +149,8 @@ function aplicarBusca() {
 async function carregarProdutos() {
   try {
     const dados = await listarProdutos(empresaId);
-    // A API já oculta produtos sem estoque; o filtro também cobre respostas em cache.
-    produtos = (dados.produtos || []).filter((p) => !(Number(p.estoque || 0) <= 0));
+    // A API já oculta produtos sem estoque; mantém compatibilidade com cache antigo.
+    produtos = (dados.produtos || []).filter((p) => p.estoque == null || Number(p.estoque) > 0);
     produtosPorId = new Map(produtos.map((p) => [p.id, p]));
     aplicarBusca();
   } catch (err) {

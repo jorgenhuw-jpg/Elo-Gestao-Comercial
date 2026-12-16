@@ -136,7 +136,8 @@ def product_save():
         db.execute("BEGIN IMMEDIATE")
         name = request.form.get("name", "").strip()
         price = cents(request.form.get("price")); cost = cents(request.form.get("cost"))
-        qty = whole_units(request.form.get("stock", "0"), "Estoque"); min_qty = whole_units(request.form.get("min_stock", "0"), "Estoque mínimo")
+        qty = whole_units((request.form.get("stock") or "0").strip(), "Estoque")
+        min_qty = whole_units((request.form.get("min_stock") or "0").strip(), "Estoque mínimo")
         if not name or qty < 0 or min_qty < 0: raise ValueError("Informe nome e quantidades válidas.")
         old = None
         if pid:
