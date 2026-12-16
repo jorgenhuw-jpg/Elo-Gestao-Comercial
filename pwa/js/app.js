@@ -11,34 +11,88 @@ function fmtCents(cents) {
 // ----- Carrinho (localStorage) -----
 const CARRINHO_KEY = "plift_carrinho";
 
+function escapeHtml(valor) {
+  return String(valor ?? "").replace(/[&<>"']/g, (char) => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+  }[char]));
+}
+
+// Itens com complementos diferentes nunca são somados na mesma linha.
+function chaveItem(produtoId, opcoes = []) {
+  const ids = opcoes.map((o) => Number(o.id)).filter(Number.isFinite).sort((a, b) => a - b);
+  return `${produtoId}|${ids.join(",")}`;
+}
+
+function normalizarItem(item) {
+  const opcoes = Array.isArray(item.opcoes) ? item.opcoes : [];
+  return { ...item, opcoes, chave: item.chave || chaveItem(item.produto_id, opcoes) };
+}
+
 function obterCarrinho() {
   const raw = localStorage.getItem(CARRINHO_KEY);
-  return raw ? JSON.parse(raw) : [];
+  if (!raw) return [];
+  try {
+    const itens = JSON.parse(raw);
+    return Array.isArray(itens) ? itens.map(normalizarItem) : [];
+  } catch (err) {
+    return [];
+  }
 }
 
 function salvarCarrinho(itens) {
   localStorage.setItem(CARRINHO_KEY, JSON.stringify(itens));
 }
 
-function adicionarAoCarrinho(produto, qty = 1) {
+function adicionarAoCarrinho(produto, qty = 1, opcoes = []) {
   const itens = obterCarrinho();
-  const existente = itens.find((i) => i.produto_id === produto.id);
+  const escolhidas = opcoes.map((o) => ({
+    id: Number(o.id),
+    nome: o.nome || "",
+    grupo: o.grupo || "",
+  }));
+  const chave = chaveItem(produto.id, escolhidas);
+  const existente = itens.find((i) => i.chave === chave);
   if (existente) {
     existente.qty += qty;
   } else {
     itens.push({
+      chave: chave,
       produto_id: produto.id,
       produto_nome: produto.nome,
       qty: qty,
       preco_unitario_cents: produto.preco_cents,
+      opcoes: escolhidas,
     });
   }
   salvarCarrinho(itens);
   atualizarBadgeCarrinho();
 }
 
-function removerDoCarrinho(produtoId) {
-  const itens = obterCarrinho().filter((i) => i.produto_id !== produtoId);
+function removerDoCarrinho(chave) {
+  salvarCarrinho(obterCarrinho().filter((i) => i.chave !== chave));
+  atualizarBadgeCarrinho();
+}
+
+function alterarQuantidadeItem(chave, delta) {
+  const itens = obterCarrinho();
+  const item = itens.find((i) => i.chave === chave);
+  if (!item) return;
+  item.qty += delta;
+  if (item.qty <= 0) {
+    removerDoCarrinho(chave);
+    return;
+  }
+  salvarCarrinho(itens);
+  atualizarBadgeCarrinho();
+}
+
+function definirQuantidadeItem(chave, qty) {
+  const quantidade = Math.floor(Number(qty));
+  if (!Number.isFinite(quantidade) || quantidade < 1) return;
+  const itens = obterCarrinho();
+  const item = itens.find((i) => i.chave === chave);
+  if (!item) return;
+  item.qty = quantidade;
   salvarCarrinho(itens);
   atualizarBadgeCarrinho();
 }
@@ -59,6 +113,7 @@ function itensCarrinhoParaAPI() {
   return obterCarrinho().map((i) => ({
     produto_id: i.produto_id,
     qty: i.qty,
+    opcoes: i.opcoes.map((o) => o.id),
   }));
 }
 

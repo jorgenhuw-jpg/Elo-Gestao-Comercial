@@ -312,6 +312,124 @@ a.btn-plift:hover {
 .product-price { color: var(--accent); font-weight: 700; }
 .product-stock { color: var(--sub); font-size: 0.85rem; }
 
+.category-title {
+  color: var(--accent);
+  font-size: 1rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  margin: 1.25rem 0 0.75rem;
+}
+.product-thumb {
+  width: 72px;
+  height: 72px;
+  flex: 0 0 72px;
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+  background: #0b0f11;
+  padding: 0;
+  overflow: hidden;
+  cursor: pointer;
+}
+.product-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.thumb-placeholder {
+  width: 100%; height: 100%;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 1.8rem; color: var(--sub);
+}
+.product-card > .btn-plift { flex-shrink: 0; }
+
+/* Modais do catálogo (sem dependência de Bootstrap JS) */
+.plift-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+}
+.plift-modal[hidden] { display: none !important; }
+.plift-modal-backdrop { position: absolute; inset: 0; background: rgba(0, 0, 0, 0.82); }
+.plift-modal-card {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  max-width: 760px;
+  max-height: 90vh;
+  overflow: auto;
+  padding: 1.25rem;
+}
+.modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1rem;
+  color: var(--ink);
+}
+.btn-fechar { padding: 0.4rem 0.8rem; font-size: 0.8rem; }
+.imagem-ampliada {
+  display: block;
+  max-width: 100%;
+  max-height: 70vh;
+  margin: 0 auto;
+  border-radius: 12px;
+  border: 1px solid var(--edge);
+}
+.modal-opcoes-layout { display: grid; grid-template-columns: 1fr 1fr; gap: 1.25rem; }
+.modal-opcoes-lista, .modal-opcoes-resumo { min-width: 0; }
+.opcao-grupo { margin-bottom: 1rem; padding-bottom: 0.75rem; border-bottom: 1px solid var(--edge); }
+.opcao-grupo-titulo { color: var(--ink); font-weight: 600; }
+.opcao-linha {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  color: var(--sub);
+  padding: 0.3rem 0;
+  cursor: pointer;
+}
+.opcao-linha input { margin-top: 0.2rem; accent-color: var(--accent); }
+.modal-thumb {
+  width: 100%;
+  max-height: 160px;
+  object-fit: cover;
+  border-radius: 12px;
+  border: 1px solid var(--edge);
+}
+.modal-thumb-placeholder {
+  height: 120px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 2.5rem;
+  color: var(--sub);
+  border: 1px dashed var(--edge);
+  border-radius: 12px;
+}
+.qty-stepper { display: flex; align-items: center; justify-content: center; gap: 0.75rem; }
+.qty-stepper button {
+  width: 38px; height: 38px;
+  border-radius: 10px;
+  border: 1px solid var(--accent);
+  background: rgba(255, 99, 56, 0.12);
+  color: var(--ink);
+  font-size: 1.2rem;
+  cursor: pointer;
+}
+.qty-stepper input {
+  width: 60px;
+  text-align: center;
+  background: #0b0f11;
+  color: var(--ink);
+  border: 1px solid var(--edge);
+  border-radius: 10px;
+  padding: 0.4rem;
+}
+.cart-opcoes { color: var(--sub); font-size: 0.8rem; margin-top: 0.2rem; }
+@media (max-width: 600px) {
+  .modal-opcoes-layout { grid-template-columns: 1fr; }
+}
+
 /* Total row */
 .total-row { display: flex; justify-content: space-between; padding: 0.5rem 0; color: var(--sub); }
 

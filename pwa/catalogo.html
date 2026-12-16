@@ -5,7 +5,7 @@
 <title>Catálogo · Plift Sys</title>
 <link rel="manifest" href="/pwa/manifest.json">
 <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-sRIl4kxILFvY47J16cr9ZwB07vP4J8+LH7qKQnuqkuIAvNWLzeN8tE5YBujZqJLB" crossorigin="anonymous">
-<link href="/pwa/css/design.css?v=20261215" rel="stylesheet">
+<link href="/pwa/css/design.css?v=20261216" rel="stylesheet">
 </head>
 <body>
 <div class="bg-circuit"></div>
@@ -13,10 +13,10 @@
 <div class="container">
   <div id="alerta"></div>
 
-  <h2>Produtos</h2>
+  <h2>Catálogo</h2>
   <div class="input-group mb-3">
-    <input class="form-control" id="buscaProduto" placeholder="Buscar produtos...">
-    <button class="btn btn-outline-secondary" type="button">Buscar</button>
+    <input class="form-control" id="buscaProduto" placeholder="Buscar produtos ou categorias...">
+    <button class="btn btn-outline-secondary" type="button" id="btnBuscar">Buscar</button>
   </div>
 
   <div id="listaProdutos">
@@ -30,6 +30,47 @@
 
   <a href="/pwa/carrinho.html" class="btn-plift btn-cart" style="display:none;">🛒 Ir para o carrinho</a>
 
+  <div class="plift-modal" id="modalImagem" hidden>
+    <div class="plift-modal-backdrop" data-fechar="modalImagem"></div>
+    <div class="plift-modal-card container">
+      <div class="modal-head">
+        <strong id="imagemTitulo">Foto do produto</strong>
+        <button type="button" class="btn-plift btn-fechar" data-fechar="modalImagem">✕ Fechar</button>
+      </div>
+      <img id="imagemAmpliada" class="imagem-ampliada" alt="Foto ampliada do produto" hidden>
+      <p id="imagemSemFoto" class="text-muted text-center" hidden>Este produto ainda não possui foto.</p>
+    </div>
+  </div>
+
+  <div class="plift-modal" id="modalOpcoes" hidden>
+    <div class="plift-modal-backdrop" data-fechar="modalOpcoes"></div>
+    <div class="plift-modal-card container">
+      <div class="modal-head">
+        <strong>Escolher complementos</strong>
+        <button type="button" class="btn-plift btn-fechar" data-fechar="modalOpcoes">✕ Fechar</button>
+      </div>
+      <div class="modal-opcoes-layout">
+        <div class="modal-opcoes-lista">
+          <h3 class="h6">Ingredientes / complementos</h3>
+          <div id="listaOpcoesModal"></div>
+        </div>
+        <div class="modal-opcoes-resumo">
+          <img id="modalThumb" class="modal-thumb" alt="Foto do produto" hidden>
+          <div id="modalSemFoto" class="modal-thumb-placeholder" hidden>📷</div>
+          <div class="product-name mt-2" id="modalNome"></div>
+          <div class="product-price" id="modalPreco"></div>
+          <div class="qty-stepper mt-3">
+            <button type="button" id="modalQtyMenos" aria-label="Diminuir quantidade">−</button>
+            <input id="modalQty" type="number" min="1" step="1" value="1" inputmode="numeric" aria-label="Quantidade">
+            <button type="button" id="modalQtyMais" aria-label="Aumentar quantidade">+</button>
+          </div>
+          <button type="button" class="btn-plift w-100 mt-3" id="modalConfirmar">Adicionar ao carrinho</button>
+          <p class="text-muted small mt-2 mb-0">Complementos são observações de preparo e não alteram o preço.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <nav class="nav-bottom">
     <a href="/pwa/meus-pedidos.html"><span class="icon">📦</span><span>Pedidos</span></a>
     <a href="/pwa/carrinho.html"><span class="icon">🛒</span><span>Carrinho</span></a>
@@ -37,60 +78,216 @@
   </nav>
 </div>
 
-<script src="/pwa/js/api.js?v=20261215"></script>
-<script src="/pwa/js/auth.js?v=20261215"></script>
-<script src="/pwa/js/app.js?v=20261215"></script>
+<script src="/pwa/js/api.js?v=20261216"></script>
+<script src="/pwa/js/auth.js?v=20261216"></script>
+<script src="/pwa/js/app.js?v=20261216"></script>
 <script>
 const empresaId = localStorage.getItem("plift_empresa_id");
-const dbKey = localStorage.getItem("plift_db_key");
+let produtos = [];
+let produtosPorId = new Map();
+let produtoAtual = null;
 
 if (!empresaId) {
   window.location.href = "/pwa/lojas.html";
 }
 exigirCadastroCompleto();
-
 atualizarBadgeCarrinho();
-document.getElementById("totalCarrinho").textContent = fmtCents(totalCarrinho());
+atualizarTotal();
+
+function atualizarTotal() {
+  document.getElementById("totalCarrinho").textContent = fmtCents(totalCarrinho());
+}
+
+function renderProdutos(lista) {
+  const container = document.getElementById("listaProdutos");
+  if (!lista.length) {
+    container.innerHTML = '<div class="empty-state"><div class="empty-icon">📭</div><p>Nenhum produto disponível no momento.</p></div>';
+    return;
+  }
+  const grupos = new Map();
+  for (const p of lista) {
+    const categoria = (p.categoria || "").trim() || "Outros";
+    if (!grupos.has(categoria)) grupos.set(categoria, []);
+    grupos.get(categoria).push(p);
+  }
+  let html = "";
+  for (const [categoria, itens] of grupos.entries()) {
+    html += `<h3 class="category-title">${escapeHtml(categoria)}</h3>`;
+    for (const p of itens) {
+      const imagem = p.imagem_url || "";
+      html += `
+        <div class="product-card">
+          <div class="product-info">
+            <div class="product-name">${escapeHtml(p.nome)}</div>
+            <div class="product-price">${fmtCents(p.preco_cents)}</div>
+          </div>
+          <button type="button" class="product-thumb" data-acao="imagem" data-id="${p.id}" title="Ampliar foto">
+            ${imagem
+              ? `<img src="${escapeHtml(imagem)}" alt="Foto de ${escapeHtml(p.nome)}">`
+              : '<span class="thumb-placeholder">📷</span>'}
+          </button>
+          <button type="button" class="btn-plift" data-acao="opcoes" data-id="${p.id}">Selecionar</button>
+        </div>
+      `;
+    }
+  }
+  container.innerHTML = html;
+}
+
+function aplicarBusca() {
+  const termo = document.getElementById("buscaProduto").value.trim().toLowerCase();
+  if (!termo) {
+    renderProdutos(produtos);
+    return;
+  }
+  renderProdutos(produtos.filter((p) =>
+    [p.nome, p.categoria, p.sku].some((valor) =>
+      String(valor || "").toLowerCase().includes(termo))
+  ));
+}
 
 async function carregarProdutos() {
   try {
     const dados = await listarProdutos(empresaId);
-    const container = document.getElementById("listaProdutos");
-    container.innerHTML = "";
-    if (!dados.produtos || dados.produtos.length === 0) {
-      container.innerHTML = '<div class="empty-state"><div class="empty-icon">📭</div><p>Nenhum produto disponível no momento.</p></div>';
-      return;
-    }
-    for (const p of dados.produtos) {
-      const card = document.createElement("div");
-      card.className = "product-card";
-      const estoqueTexto = p.estoque > 0 ? `Estoque: ${p.estoque}` : "Esgotado";
-      const podeComprar = p.estoque > 0;
-      card.innerHTML = `
-        <div class="product-info">
-          <div class="product-name">${p.nome}</div>
-          <div class="product-price">${fmtCents(p.preco_cents)}</div>
-          <div class="product-stock">${estoqueTexto}</div>
-        </div>
-        <button class="btn btn-plift" ${!podeComprar ? "disabled" : ""} onclick="adicionarProduto(${p.id}, '${p.nome}', ${p.preco_cents}, ${p.estoque})">
-          ${podeComprar ? "Adicionar" : "Indisponível"}
-        </button>
-      `;
-      container.appendChild(card);
-    }
+    // A API já oculta produtos sem estoque; o filtro também cobre respostas em cache.
+    produtos = (dados.produtos || []).filter((p) => !(Number(p.estoque || 0) <= 0));
+    produtosPorId = new Map(produtos.map((p) => [p.id, p]));
+    aplicarBusca();
   } catch (err) {
     document.getElementById("listaProdutos").innerHTML = '<div class="alert alert-danger">Não foi possível carregar os produtos.</div>';
   }
 }
 
-window.adicionarProduto = function(id, nome, preco, estoque) {
-  if (estoque <= 0) return;
-  const produto = { id, nome: nome, preco_cents: preco };
-  adicionarAoCarrinho(produto, 1);
-  document.getElementById("totalCarrinho").textContent = fmtCents(totalCarrinho());
+function abrirImagem(p) {
+  document.getElementById("imagemTitulo").textContent = p.nome;
+  const imagem = document.getElementById("imagemAmpliada");
+  const semFoto = document.getElementById("imagemSemFoto");
+  if (p.imagem_url) {
+    imagem.src = p.imagem_url;
+    imagem.hidden = false;
+    semFoto.hidden = true;
+  } else {
+    imagem.removeAttribute("src");
+    imagem.hidden = true;
+    semFoto.hidden = false;
+  }
+  document.getElementById("modalImagem").hidden = false;
+}
+
+function renderOpcoesModal(p) {
+  const container = document.getElementById("listaOpcoesModal");
+  const grupos = Array.isArray(p.opcoes) ? p.opcoes : [];
+  let html = "";
+  for (const g of grupos) {
+    const itens = Array.isArray(g.itens) ? g.itens : [];
+    if (!itens.length) continue;
+    const max = Number(g.max) || 0;
+    const minimo = Math.max(Number(g.min) || 0, g.obrigatorio ? 1 : 0);
+    const tipo = max === 1 ? "radio" : "checkbox";
+    html += `<div class="opcao-grupo">`;
+    html += `<div class="opcao-grupo-titulo">${escapeHtml(g.nome)}${g.obrigatorio ? ' <span class="text-danger">*</span>' : ''}</div>`;
+    html += `<small class="text-muted">${minimo > 0 ? `Escolha pelo menos ${minimo}` : 'Opcional'}${max ? ` · até ${max}` : ''}</small>`;
+    if (tipo === "radio" && !g.obrigatorio) {
+      html += `<label class="opcao-linha"><input type="radio" name="grupo_${g.id}" value="" data-id="" checked> Nenhuma</label>`;
+    }
+    for (const item of itens) {
+      html += `<label class="opcao-linha"><input type="${tipo}" name="grupo_${g.id}" value="${item.id}" data-id="${item.id}" data-nome="${escapeHtml(item.nome)}" data-grupo="${escapeHtml(g.nome)}"> ${escapeHtml(item.nome)}</label>`;
+    }
+    html += `</div>`;
+  }
+  container.innerHTML = html || '<p class="text-muted small">Este produto não possui complementos.</p>';
+}
+
+function abrirOpcoes(p) {
+  produtoAtual = p;
+  document.getElementById("modalNome").textContent = p.nome;
+  document.getElementById("modalPreco").textContent = fmtCents(p.preco_cents);
+  const thumb = document.getElementById("modalThumb");
+  const placeholder = document.getElementById("modalSemFoto");
+  if (p.imagem_url) {
+    thumb.src = p.imagem_url;
+    thumb.hidden = false;
+    placeholder.hidden = true;
+  } else {
+    thumb.removeAttribute("src");
+    thumb.hidden = true;
+    placeholder.hidden = false;
+  }
+  document.getElementById("modalQty").value = "1";
+  renderOpcoesModal(p);
+  document.getElementById("modalOpcoes").hidden = false;
+}
+
+function confirmarOpcoes() {
+  if (!produtoAtual) return;
+  const escolhidas = [];
+  const porGrupo = new Map();
+  document.querySelectorAll("#listaOpcoesModal input:checked").forEach((input) => {
+    if (!input.dataset.id) return;
+    escolhidas.push({
+      id: Number(input.dataset.id),
+      nome: input.dataset.nome || "",
+      grupo: input.dataset.grupo || "",
+    });
+    porGrupo.set(input.name, (porGrupo.get(input.name) || 0) + 1);
+  });
+  for (const g of (produtoAtual.opcoes || [])) {
+    const itens = Array.isArray(g.itens) ? g.itens : [];
+    if (!itens.length) continue;
+    const quantidade = porGrupo.get(`grupo_${g.id}`) || 0;
+    const minimo = Math.max(Number(g.min) || 0, g.obrigatorio ? 1 : 0);
+    const max = Number(g.max) || 0;
+    if (quantidade < minimo) {
+      mostrarAlerta("alerta", "danger", `Escolha pelo menos ${minimo} opção(ões) em ${g.nome}.`);
+      return;
+    }
+    if (max && quantidade > max) {
+      mostrarAlerta("alerta", "danger", `Escolha no máximo ${max} opção(ões) em ${g.nome}.`);
+      return;
+    }
+  }
+  const qty = Math.floor(Number(document.getElementById("modalQty").value));
+  if (!Number.isFinite(qty) || qty < 1) {
+    mostrarAlerta("alerta", "danger", "Informe uma quantidade válida.");
+    return;
+  }
+  const nome = produtoAtual.nome;
+  adicionarAoCarrinho(produtoAtual, qty, escolhidas);
+  document.getElementById("modalOpcoes").hidden = true;
+  produtoAtual = null;
+  atualizarTotal();
   mostrarAlerta("alerta", "success", `${nome} adicionado ao carrinho.`);
   setTimeout(() => limparAlerta("alerta"), 3000);
-};
+}
+
+document.getElementById("btnBuscar").addEventListener("click", aplicarBusca);
+document.getElementById("buscaProduto").addEventListener("input", aplicarBusca);
+document.getElementById("listaProdutos").addEventListener("click", (event) => {
+  const botao = event.target.closest("[data-acao]");
+  if (!botao) return;
+  const produto = produtosPorId.get(Number(botao.dataset.id));
+  if (!produto) return;
+  if (botao.dataset.acao === "imagem") abrirImagem(produto);
+  else if (botao.dataset.acao === "opcoes") abrirOpcoes(produto);
+});
+document.querySelectorAll("[data-fechar]").forEach((botao) => {
+  botao.addEventListener("click", () => {
+    document.getElementById(botao.dataset.fechar).hidden = true;
+  });
+});
+document.getElementById("modalQtyMenos").addEventListener("click", () => {
+  const campo = document.getElementById("modalQty");
+  campo.value = Math.max(1, (parseInt(campo.value, 10) || 1) - 1);
+});
+document.getElementById("modalQtyMais").addEventListener("click", () => {
+  const campo = document.getElementById("modalQty");
+  campo.value = (parseInt(campo.value, 10) || 1) + 1;
+});
+document.getElementById("modalQty").addEventListener("change", () => {
+  const campo = document.getElementById("modalQty");
+  campo.value = Math.max(1, parseInt(campo.value, 10) || 1);
+});
+document.getElementById("modalConfirmar").addEventListener("click", confirmarOpcoes);
 
 carregarProdutos();
 </script>

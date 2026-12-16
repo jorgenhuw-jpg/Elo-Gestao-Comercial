@@ -1,4 +1,5 @@
 """Regressões de segurança usando bancos temporários, sem alterar dados da loja."""
+import io
 import json
 import os
 import secrets
@@ -2052,6 +2053,203 @@ class SecurityTests(unittest.TestCase):
             self.tenant_row(
                 "SELECT COUNT(*) FROM pedidos_pwa WHERE cliente_id=?", (customer_id,)
             )[0], 1,
+        )
+
+    def test_gestor_configura_foto_e_complementos_do_produto(self):
+        self.login()
+        self.client.get("/products")
+        png = b"\x89PNG\r\n\x1a\n" + b"conteudo-de-teste"
+        saved = self.post("/products/save", data={
+            "sku": "FOTO1", "name": "Produto com foto", "category": "Bebidas",
+            "price": "10,00", "cost": "0", "stock": "3", "min_stock": "0",
+            "image": (io.BytesIO(png), "foto.png", "image/png"),
+        })
+        self.assertEqual(saved.status_code, 302)
+        produto = self.tenant_row("SELECT image_path FROM products WHERE sku='FOTO1'")
+        self.assertTrue(produto["image_path"].endswith(".png"))
+        chave = self._db_key(self.company)
+        imagem = self.client.get(
+            f"/produtos-imagens/{chave}/{produto['image_path']}"
+        )
+        self.assertEqual(imagem.status_code, 200)
+        imagem.close()
+        invalida = self.post("/products/save", data={
+            "sku": "FOTO2", "name": "Imagem inválida", "price": "10,00",
+            "stock": "1", "image": (io.BytesIO(png), "foto.gif", "image/gif"),
+        })
+        self.assertEqual(invalida.status_code, 302)
+        self.assertIsNone(self.tenant_row("SELECT id FROM products WHERE sku='FOTO2'"))
+
+        criado = self.post("/products/1/option-groups", data={
+            "name": "Ponto da carne", "min_options": "0", "max_options": "1",
+        })
+        self.assertEqual(criado.status_code, 302)
+        grupo = self.tenant_row(
+            "SELECT id FROM product_option_groups WHERE product_id=1"
+        )
+        self.assertIsNotNone(grupo)
+        self.assertEqual(
+            self.post(
+                f"/products/option-groups/{grupo['id']}/options",
+                data={"name": "Ao ponto"},
+            ).status_code,
+            302,
+        )
+        self.assertIsNotNone(
+            self.tenant_row(
+                "SELECT id FROM product_options WHERE group_id=?", (grupo["id"],)
+            )
+        )
+        edicao = self.client.get("/products?edit=1")
+        self.assertEqual(edicao.status_code, 200)
+        self.assertIn(b"Complementos / ingredientes", edicao.data)
+        self.assertIn(b"Ao ponto", edicao.data)
+        self.assertEqual(
+            self.post(
+                f"/products/option-groups/{grupo['id']}/deactivate"
+            ).status_code,
+            302,
+        )
+        self.assertIsNone(
+            self.tenant_row(
+                "SELECT id FROM product_option_groups WHERE id=? AND active=1",
+                (grupo["id"],),
+            )
+        )
+
+    def test_admin_ve_complementos_dos_itens_do_pedido(self):
+        with self.app.app_context():
+            db = _connect(self.tenant_path)
+            try:
+                db.execute(
+                    "INSERT INTO pedidos_pwa(codigo,cliente_id,status,total_cents,"
+                    "forma_pagamento_prevista,endereco_entrega) "
+                    "VALUES('PWA-COMPLEMENTO',1,'PENDENTE',1000,'PIX','Rua A, 1')"
+                )
+                pedido_id = db.execute(
+                    "SELECT id FROM pedidos_pwa WHERE codigo='PWA-COMPLEMENTO'"
+                ).fetchone()[0]
+                db.execute(
+                    "INSERT INTO itens_pedido_pwa(pedido_id,produto_id,produto_nome,qty,"
+                    "preco_unitario_cents,linha_total_cents,opcoes_json) "
+                    "VALUES(?,?,?,?,?,?,?)",
+                    (pedido_id, 1, "Produto", 1, 1000, 1000,
+                     '[{"id":1,"grupo":"Adicionais","nome":"Sem cebola"}]'),
+                )
+                db.commit()
+            finally:
+                db.close()
+        self.login()
+        pagina = self.client.get("/pwa/pedidos")
+        self.assertEqual(pagina.status_code, 200)
+        self.assertIn(b"Sem cebola", pagina.data)
+
+    def test_catalogo_oculta_sem_estoque_e_expoe_complementos(self):
+        self.assertEqual(self._google_login().status_code, 200)
+        key = self._db_key(self.company)
+        self.master_change(
+            "UPDATE companies SET pwa_pedidos_ativo=1 WHERE id=?", (self.company,)
+        )
+        self.assertEqual(
+            self.client.post("/api/cliente/empresa", json={"db_key": key}).status_code,
+            200,
+        )
+        with self.app.app_context():
+            db = _connect(self.tenant_path)
+            try:
+                db.execute(
+                    "INSERT INTO products(sku,name,category,price_cents,stock) "
+                    "VALUES('ESGOTADO','Sem estoque','Bebidas',500,0)"
+                )
+                cursor = db.execute(
+                    "INSERT INTO product_option_groups"
+                    "(product_id,name,required,min_options,max_options) "
+                    "VALUES(1,'Adicionais',1,1,2)"
+                )
+                db.execute(
+                    "INSERT INTO product_options(group_id,name) VALUES(?,?)",
+                    (cursor.lastrowid, "Sem cebola"),
+                )
+                db.commit()
+            finally:
+                db.close()
+
+        resposta = self.client.get(
+            f"/api/cliente/produtos?empresa_id={self.company}"
+        )
+        self.assertEqual(resposta.status_code, 200)
+        produtos = resposta.get_json()["produtos"]
+        self.assertNotIn("Sem estoque", [p["nome"] for p in produtos])
+        produto = next(p for p in produtos if p["id"] == 1)
+        self.assertNotIn("estoque", produto)
+        self.assertEqual(produto["imagem_url"], "")
+        self.assertEqual(produto["opcoes"][0]["nome"], "Adicionais")
+        self.assertEqual(produto["opcoes"][0]["itens"][0]["nome"], "Sem cebola")
+
+    def test_pedido_valida_e_guarda_complementos_sem_cobrar_deles(self):
+        self.assertEqual(self._google_login().status_code, 200)
+        key = self._db_key(self.company)
+        self.master_change(
+            "UPDATE companies SET pwa_pedidos_ativo=1 WHERE id=?", (self.company,)
+        )
+        self.client.post("/api/cliente/empresa", json={"db_key": key})
+        self.assertEqual(self.client.put("/api/cliente/perfil", json={
+            "cpf_cnpj": "123.456.789-01", "telefone": "(11) 99999-8888",
+            "endereco_entrega": "Rua A, 123 - Centro",
+        }).status_code, 200)
+        with self.app.app_context():
+            db = _connect(self.tenant_path)
+            try:
+                cursor = db.execute(
+                    "INSERT INTO product_option_groups"
+                    "(product_id,name,required,min_options,max_options) "
+                    "VALUES(1,'Adicionais',1,1,2)"
+                )
+                db.execute(
+                    "INSERT INTO product_options(group_id,name) VALUES(?,?)",
+                    (cursor.lastrowid, "Sem cebola"),
+                )
+                db.commit()
+            finally:
+                db.close()
+        opcao_id = self.tenant_row("SELECT id FROM product_options")["id"]
+
+        sem_opcao = self.client.post("/api/cliente/pedidos", json={
+            "itens": [{"produto_id": 1, "qty": 1, "opcoes": []}],
+            "forma_pagamento_prevista": "PIX",
+        })
+        self.assertEqual(sem_opcao.status_code, 400)
+        self.assertIn("Adicionais", sem_opcao.get_json()["erro"])
+
+        estranha = self.client.post("/api/cliente/pedidos", json={
+            "itens": [{"produto_id": 1, "qty": 1, "opcoes": [999999]}],
+            "forma_pagamento_prevista": "PIX",
+        })
+        self.assertEqual(estranha.status_code, 400)
+
+        pedido = self.client.post("/api/cliente/pedidos", json={
+            "itens": [{"produto_id": 1, "qty": 2, "opcoes": [opcao_id]}],
+            "forma_pagamento_prevista": "PIX",
+        })
+        self.assertEqual(pedido.status_code, 201)
+        pedido_id = pedido.get_json()["pedido"]["id"]
+        self.assertEqual(pedido.get_json()["pedido"]["total_cents"], 2000)
+        item = self.tenant_row(
+            "SELECT opcoes_json, preco_unitario_cents FROM itens_pedido_pwa "
+            "ORDER BY id DESC LIMIT 1"
+        )
+        self.assertEqual(item["preco_unitario_cents"], 1000)
+        self.assertEqual(json.loads(item["opcoes_json"])[0]["nome"], "Sem cebola")
+
+        detalhe = self.client.get(f"/api/cliente/pedidos/{pedido_id}").get_json()
+        self.assertEqual(
+            detalhe["pedido"]["itens"][0]["opcoes"][0]["id"], opcao_id
+        )
+        recompra = self.client.post(
+            f"/api/cliente/pedidos/{pedido_id}/recomprar"
+        ).get_json()
+        self.assertEqual(
+            recompra["itens"][0]["opcoes"][0]["id"], opcao_id
         )
 
     def test_customer_store_binding_requires_login_and_enabled_store(self):

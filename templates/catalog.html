@@ -11,7 +11,7 @@
 </div>
 
 <div class="collapse mb-3 {% if editing %}show{% endif %}" id="newForm">
-	<form method="post" action="{% if endpoint == 'catalog.products' %}{{ url_for('catalog.product_save') }}{% else %}{{ url_for('catalog.supplier_save') }}{% endif %}" class="panel form-panel">
+	<form method="post" enctype="multipart/form-data" action="{% if endpoint == 'catalog.products' %}{{ url_for('catalog.product_save') }}{% else %}{{ url_for('catalog.supplier_save') }}{% endif %}" class="panel form-panel">
 		<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 		<input type="hidden" name="id" value="{{ editing.id if editing else '' }}">
 		<div class="row g-3">
@@ -23,6 +23,11 @@
 			<div class="col-md-2"><label class="form-label">Custo (R$)</label><input class="form-control" name="cost" inputmode="decimal" value="{{ '%.2f'|format(editing.cost_cents/100)|replace('.',',') if editing else '0' }}"></div>
 			<div class="col-md-2"><label class="form-label">Estoque</label><input class="form-control" name="stock" type="number" step="1" min="0" value="{{ editing.stock if editing else '0' }}"></div>
 			<div class="col-md-2"><label class="form-label">Alerta no mínimo</label><input class="form-control" name="min_stock" type="number" step="1" min="0" value="{{ editing.min_stock if editing else '0' }}"></div>
+			<div class="col-md-2">
+				<label class="form-label">Foto do produto</label>
+				<input class="form-control" type="file" name="image" accept="image/jpeg,image/png,image/webp">
+				{% if editing and editing.image_url %}<a href="{{ editing.image_url }}" target="_blank" rel="noopener"><img src="{{ editing.image_url }}" alt="Foto atual" class="mt-1" style="max-height:56px; border-radius:8px;"></a>{% endif %}
+			</div>
 			{% else %}
 			<div class="col-md-4"><label class="form-label">Nome *</label><input class="form-control" name="name" required maxlength="160" value="{{ editing.name if editing else '' }}"></div>
 			<div class="col-md-2"><label class="form-label">CPF/CNPJ</label><input class="form-control" name="document" maxlength="20" inputmode="numeric" data-mask="document" autocomplete="off" value="{{ format_document(editing.document) if editing else '' }}"></div>
@@ -37,18 +42,78 @@
 	</form>
 </div>
 
+{% if endpoint == 'catalog.products' and editing %}
+<section class="panel mb-3">
+	<div class="d-flex align-items-center justify-content-between mb-2">
+		<div>
+			<h2 class="h5 mb-0">Complementos / ingredientes</h2>
+			<p class="text-secondary small mb-0">Configurados por produto. No app do cliente são apenas observações de preparo, sem acréscimo de preço.</p>
+		</div>
+	</div>
+	<form method="post" action="{{ url_for('catalog.option_group_create', pid=editing.id) }}" class="row g-2 align-items-end mb-3">
+		<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+		<div class="col-md-4"><label class="form-label">Novo grupo</label><input class="form-control" name="name" maxlength="120" required placeholder="Ex.: Adicionais"></div>
+		<div class="col-md-2"><label class="form-label">Mínimo</label><input class="form-control" type="number" name="min_options" min="0" value="0"></div>
+		<div class="col-md-2"><label class="form-label">Máximo (0 = livre)</label><input class="form-control" type="number" name="max_options" min="0" value="1"></div>
+		<div class="col-md-2 form-check mb-2"><input class="form-check-input" type="checkbox" name="required" id="grupoObrigatorio"><label class="form-check-label" for="grupoObrigatorio">Obrigatório</label></div>
+		<div class="col-md-2"><button class="btn btn-outline-primary">Incluir grupo</button></div>
+	</form>
+	{% for g in option_groups %}
+	<div class="border rounded p-3 mb-2">
+		<div class="d-flex align-items-center justify-content-between gap-2">
+			<strong>{{ g.name }}</strong>
+			<form method="post" action="{{ url_for('catalog.option_group_deactivate', gid=g.id) }}">
+				<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+				<button class="btn btn-sm btn-outline-danger">Remover grupo</button>
+			</form>
+		</div>
+		<small class="text-secondary">Obrigatório: {{ 'sim' if g.required else 'não' }} · Mínimo: {{ g.min_options }} · Máximo: {{ g.max_options or 'livre' }}</small>
+		<form method="post" action="{{ url_for('catalog.option_group_update', gid=g.id) }}" class="row g-2 align-items-end mt-2">
+			<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+			<div class="col-md-4"><label class="form-label">Nome</label><input class="form-control" name="name" maxlength="120" value="{{ g.name }}" required></div>
+			<div class="col-md-2"><label class="form-label">Mínimo</label><input class="form-control" type="number" name="min_options" min="0" value="{{ g.min_options }}"></div>
+			<div class="col-md-2"><label class="form-label">Máximo (0 = livre)</label><input class="form-control" type="number" name="max_options" min="0" value="{{ g.max_options }}"></div>
+			<div class="col-md-2 form-check mb-2"><input class="form-check-input" type="checkbox" name="required" id="req{{ g.id }}" {% if g.required %}checked{% endif %}><label class="form-check-label" for="req{{ g.id }}">Obrigatório</label></div>
+			<div class="col-md-2"><button class="btn btn-sm btn-outline-primary">Salvar grupo</button></div>
+		</form>
+		<ul class="list-unstyled mt-2 mb-2">
+			{% for o in g.options %}
+			<li class="d-flex align-items-center justify-content-between border-bottom py-1">
+				<span>{{ o.name }}</span>
+				<form method="post" action="{{ url_for('catalog.option_deactivate', oid=o.id) }}">
+					<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+					<button class="btn btn-sm btn-outline-danger">Remover</button>
+				</form>
+			</li>
+			{% else %}
+			<li class="text-secondary">Nenhum complemento neste grupo.</li>
+			{% endfor %}
+		</ul>
+		<form method="post" action="{{ url_for('catalog.option_create', gid=g.id) }}" class="row g-2 align-items-end">
+			<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+			<div class="col-md-8"><label class="form-label">Novo complemento</label><input class="form-control" name="name" maxlength="160" required placeholder="Ex.: Sem cebola"></div>
+			<div class="col-md-4"><button class="btn btn-sm btn-outline-primary">Incluir complemento</button></div>
+		</form>
+	</div>
+	{% else %}
+	<p class="text-secondary mb-0">Nenhum grupo configurado para este produto.</p>
+	{% endfor %}
+</section>
+{% endif %}
+
 <section class="panel">
 	<div class="table-responsive">
 		<table class="table align-middle">
 			<thead>
 				<tr>
-					{% if endpoint == 'catalog.products' %}<th>SKU</th><th>Produto</th><th>Categoria</th><th>Preço</th><th>Custo</th><th>Estoque</th><th>Mínimo</th><th>Ações</th>{% else %}<th>Nome</th><th>CPF/CNPJ</th><th>Telefone</th><th>E-mail</th><th></th>{% endif %}
+					{% if endpoint == 'catalog.products' %}<th>Foto</th><th>SKU</th><th>Produto</th><th>Categoria</th><th>Preço</th><th>Custo</th><th>Estoque</th><th>Mínimo</th><th>Ações</th>{% else %}<th>Nome</th><th>CPF/CNPJ</th><th>Telefone</th><th>E-mail</th><th></th>{% endif %}
 				</tr>
 			</thead>
 			<tbody>
 				{% for item in items %}
 				<tr>
 					{% if endpoint == 'catalog.products' %}
+					<td>{% if item.image_url %}<img src="{{ item.image_url }}" alt="Foto de {{ item.name }}" style="max-height:48px; border-radius:8px;">{% else %}—{% endif %}</td>
 					<td>{{ item.sku or '—' }}</td>
 					<td class="fw-semibold">{{ item.name }}</td>
 					<td>{{ item.category or '—' }}</td>
@@ -78,7 +143,7 @@
 				</tr>
 				{% if endpoint == 'catalog.products' %}
 				<tr class="collapse" id="stock{{ item.id }}">
-					<td colspan="8">
+					<td colspan="9">
 						<form class="row g-2 align-items-end" method="post" action="{{ url_for('catalog.stock_move',pid=item.id) }}">
 							<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 							<div class="col-auto"><label class="form-label">Movimento</label><select class="form-select" name="kind"><option value="ENTRADA">Entrada</option><option value="PERDA">Perda/avaria</option><option value="CONTAGEM">Contagem física</option></select></div>
@@ -90,7 +155,7 @@
 				</tr>
 				{% endif %}
 				{% else %}
-				<tr><td colspan="{% if endpoint == 'catalog.products' %}8{% else %}5{% endif %}" class="text-center text-secondary py-5">Nenhum cadastro ativo. Adicione o primeiro acima.</td></tr>
+				<tr><td colspan="{% if endpoint == 'catalog.products' %}9{% else %}5{% endif %}" class="text-center text-secondary py-5">Nenhum cadastro ativo. Adicione o primeiro acima.</td></tr>
 				{% endfor %}
 			</tbody>
 		</table>
@@ -105,10 +170,11 @@
 	{% if inactive_items %}
 	<div class="table-responsive">
 		<table class="table align-middle">
-			<thead><tr><th>SKU</th><th>Produto</th><th>Categoria</th><th>Preço</th><th>Estoque</th><th>Ações</th></tr></thead>
+			<thead><tr><th>Foto</th><th>SKU</th><th>Produto</th><th>Categoria</th><th>Preço</th><th>Estoque</th><th>Ações</th></tr></thead>
 			<tbody>
 				{% for item in inactive_items %}
 				<tr>
+					<td>{% if item.image_url %}<img src="{{ item.image_url }}" alt="Foto de {{ item.name }}" style="max-height:48px; border-radius:8px;">{% else %}—{% endif %}</td>
 					<td>{{ item.sku or '—' }}</td>
 					<td class="fw-semibold">{{ item.name }}</td>
 					<td>{{ item.category or '—' }}</td>

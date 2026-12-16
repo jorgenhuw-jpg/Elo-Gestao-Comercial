@@ -5,6 +5,7 @@ Permite ao ADMIN, ADMIN_LOJA e LOJA:
 - aceitar, recusar, marcar como pronto, entregar ou cancelar um pedido
 - converter um pedido online em venda no PDV
 """
+import json
 import sqlite3
 from datetime import datetime
 from flask import Blueprint, abort, current_app, flash, redirect, render_template, \
@@ -54,6 +55,31 @@ def pedidos_online():
             query += " WHERE " + " AND ".join(conditions)
         query += " ORDER BY p.criado_em DESC LIMIT 200"
         rows = db.execute(query, args).fetchall()
+        # Itens e complementos de cada pedido (complementos não alteram o preço).
+        itens_por_pedido = {}
+        ids = [r["id"] for r in rows]
+        if ids:
+            marcadores = ",".join("?" for _ in ids)
+            itens = db.execute(
+                "SELECT pedido_id, produto_nome, qty, opcoes_json FROM itens_pedido_pwa "
+                f"WHERE pedido_id IN ({marcadores}) ORDER BY id",
+                ids,
+            ).fetchall()
+            for item in itens:
+                try:
+                    opcoes = json.loads(item["opcoes_json"] or "[]")
+                except (TypeError, ValueError):
+                    opcoes = []
+                if not isinstance(opcoes, list):
+                    opcoes = []
+                itens_por_pedido.setdefault(item["pedido_id"], []).append({
+                    "nome": item["produto_nome"],
+                    "qty": item["qty"],
+                    "opcoes": [
+                        o.get("nome") for o in opcoes
+                        if isinstance(o, dict) and o.get("nome")
+                    ],
+                })
         # Enriquece com dados do cliente (tabela clientes_pwa está no master)
         resultado = []
         for row in rows:
@@ -68,7 +94,7 @@ def pedidos_online():
     finally:
         db.close()
     return render_template("pwa_pedidos.html", pedidos=rows, status=status,
-                           empresa_id=empresa_id)
+                           empresa_id=empresa_id, itens_por_pedido=itens_por_pedido)
 
 
 @pwa_admin_bp.post("/pedidos/<int:pedido_id>/aceitar")

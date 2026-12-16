@@ -18,6 +18,7 @@ from .payments import payments_bp
 from .cliente_api import cliente_api_bp
 from .pwa_admin import pwa_admin_bp
 from .pwa_site import pwa_site_bp
+from .product_images import product_images_bp
 from .security import csrf_protect, csrf_token
 from .sessions import ServerSideSessionInterface
 
@@ -60,9 +61,14 @@ def create_app(test_config=None):
     )
     if test_config:
         app.config.update(test_config)
+    if "PRODUCT_IMAGE_DIR" not in app.config:
+        app.config["PRODUCT_IMAGE_DIR"] = os.path.join(
+            os.path.dirname(app.config["TENANT_DIR"]), "product-images"
+        )
+    os.makedirs(app.config["PRODUCT_IMAGE_DIR"], exist_ok=True)
     # O diretório de instância guarda o segredo, os bancos e os hashes de senha.
     if os.name == "posix":
-        for directory in (app.instance_path, app.config["TENANT_DIR"]):
+        for directory in (app.instance_path, app.config["TENANT_DIR"], app.config["PRODUCT_IMAGE_DIR"]):
             try:
                 os.makedirs(directory, exist_ok=True)
                 os.chmod(directory, 0o700)
@@ -93,7 +99,7 @@ def create_app(test_config=None):
     register_teardown(app)
     # Os dados de sessão vivem no servidor; o cookie carrega apenas um sid opaco.
     app.session_interface = ServerSideSessionInterface()
-    for bp in (auth_bp, main_bp, catalog_bp, cash_bp, sales_bp, orders_bp, finance_bp, admin_bp, support_bp, payments_bp, cliente_api_bp, pwa_admin_bp, pwa_site_bp):
+    for bp in (auth_bp, main_bp, catalog_bp, cash_bp, sales_bp, orders_bp, finance_bp, admin_bp, support_bp, payments_bp, cliente_api_bp, pwa_admin_bp, pwa_site_bp, product_images_bp):
         app.register_blueprint(bp)
     app.before_request(csrf_protect)
     if app.config.get("TRUST_PROXY"):

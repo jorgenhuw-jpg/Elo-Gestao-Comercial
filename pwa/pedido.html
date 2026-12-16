@@ -5,7 +5,7 @@
 <title>Finalizar pedido · Plift Sys</title>
 <link rel="manifest" href="/pwa/manifest.json">
 <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-sRIl4kxILFvY47J16cr9ZwB07vP4J8+LH7qKQnuqkuIAvNWLzeN8tE5YBujZqJLB" crossorigin="anonymous">
-<link href="/pwa/css/design.css?v=20261215" rel="stylesheet">
+<link href="/pwa/css/design.css?v=20261216" rel="stylesheet">
 </head>
 <body>
 <div class="bg-circuit"></div>
@@ -58,9 +58,9 @@
   </div>
 </div>
 
-<script src="/pwa/js/api.js?v=20261215"></script>
-<script src="/pwa/js/auth.js?v=20261215"></script>
-<script src="/pwa/js/app.js?v=20261215"></script>
+<script src="/pwa/js/api.js?v=20261216"></script>
+<script src="/pwa/js/auth.js?v=20261216"></script>
+<script src="/pwa/js/app.js?v=20261216"></script>
 <script>
 const cliente = obterCliente();
 if (!cliente) {
@@ -69,7 +69,8 @@ if (!cliente) {
 exigirCadastroCompleto();
 
 // Lê desconto do cupom salvo pelo carrinho
-const descontoCupom = parseInt(localStorage.getItem("plift_desconto_cupom") || "0", 10);
+const descontoCupom = parseInt(localStorage.getItem("plift_desconto_cupom") || "0", 10) || 0;
+const tipoCupom = localStorage.getItem("plift_tipo_cupom") || "DESCONTO";
 const codigoCupom = localStorage.getItem("plift_codigo_cupom") || "";
 
 document.getElementById("enderecoEntrega").value = cliente.endereco_entrega || "";
@@ -81,10 +82,12 @@ let html = "";
 for (const item of itens) {
   const linha = item.preco_unitario_cents * item.qty;
   subtotal += linha;
+  const opcoes = (item.opcoes || []).map((o) => o.nome).filter(Boolean).join(", ");
   html += `
     <div class="order-item">
       <div>
-        <div class="order-item-name">${item.produto_nome}</div>
+        <div class="order-item-name">${escapeHtml(item.produto_nome)}</div>
+        ${opcoes ? `<div class="cart-opcoes">${escapeHtml(opcoes)}</div>` : ""}
         <div class="order-item-qty">${item.qty} × ${fmtCents(item.preco_unitario_cents)}</div>
       </div>
       <div class="order-item-total">${fmtCents(linha)}</div>
@@ -93,7 +96,10 @@ for (const item of itens) {
 }
 container.innerHTML = html;
 
-const desconto = Math.min(descontoCupom, subtotal);
+const descontoBruto = tipoCupom === "PERCENTUAL"
+  ? Math.round(subtotal * descontoCupom / 100)
+  : descontoCupom;
+const desconto = Math.min(descontoBruto, subtotal);
 const total = subtotal - desconto;
 
 document.getElementById("totalPedido").textContent = fmtCents(total);
@@ -121,6 +127,7 @@ document.getElementById("btnConfirmar").addEventListener("click", async () => {
     const dados = await criarPedido(itensCarrinhoParaAPI(), forma, endereco, obs, codigoCupom, desconto);
     limparCarrinho();
     localStorage.removeItem("plift_desconto_cupom");
+    localStorage.removeItem("plift_tipo_cupom");
     localStorage.removeItem("plift_codigo_cupom");
     mostrarAlerta("alerta", "success", `Pedido ${dados.pedido.codigo} criado com sucesso!`);
     setTimeout(() => {

@@ -65,8 +65,18 @@ PRAGMA foreign_keys=ON;
 CREATE TABLE IF NOT EXISTS products (
  id INTEGER PRIMARY KEY, sku TEXT UNIQUE, name TEXT NOT NULL, category TEXT NOT NULL DEFAULT '',
  cost_cents INTEGER NOT NULL DEFAULT 0, price_cents INTEGER NOT NULL,
- stock INTEGER NOT NULL DEFAULT 0, min_stock INTEGER NOT NULL DEFAULT 0, active INTEGER NOT NULL DEFAULT 1,\n  pwa_pedidos_ativo INTEGER NOT NULL DEFAULT 0,
+ stock INTEGER NOT NULL DEFAULT 0, min_stock INTEGER NOT NULL DEFAULT 0, active INTEGER NOT NULL DEFAULT 1, image_path TEXT NOT NULL DEFAULT '',\n  pwa_pedidos_ativo INTEGER NOT NULL DEFAULT 0,
  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS product_option_groups (
+ id INTEGER PRIMARY KEY, product_id INTEGER NOT NULL, name TEXT NOT NULL,
+ required INTEGER NOT NULL DEFAULT 0, min_options INTEGER NOT NULL DEFAULT 0,
+ max_options INTEGER NOT NULL DEFAULT 1, active INTEGER NOT NULL DEFAULT 1,
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS product_options (
+ id INTEGER PRIMARY KEY, group_id INTEGER NOT NULL, name TEXT NOT NULL,
+ active INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE TABLE IF NOT EXISTS clients (
  id INTEGER PRIMARY KEY, person_type TEXT NOT NULL DEFAULT 'PF',
@@ -211,7 +221,8 @@ CREATE TABLE IF NOT EXISTS pedidos_pwa (
 CREATE TABLE IF NOT EXISTS itens_pedido_pwa (
  id INTEGER PRIMARY KEY, pedido_id INTEGER NOT NULL REFERENCES pedidos_pwa(id) ON DELETE CASCADE,
  produto_id INTEGER NOT NULL, produto_nome TEXT NOT NULL, qty INTEGER NOT NULL,
- preco_unitario_cents INTEGER NOT NULL, linha_total_cents INTEGER NOT NULL
+ preco_unitario_cents INTEGER NOT NULL, linha_total_cents INTEGER NOT NULL,
+ opcoes_json TEXT NOT NULL DEFAULT '[]'
 );
 CREATE TABLE IF NOT EXISTS cupons (
  id INTEGER PRIMARY KEY, codigo TEXT NOT NULL UNIQUE, tipo TEXT NOT NULL DEFAULT 'DESCONTO',
@@ -599,18 +610,54 @@ def migrate_tenants(app):
             # (clientes_pwa esta no master; so pedidos e itens ficam no tenant)
             pwa_tables = ("pedidos_pwa", "itens_pedido_pwa", "cupons", "avaliacoes_pedido")
             missing_pwa = [t for t in pwa_tables if t not in existing_tables]
+            pwa_backup = None
             if missing_pwa:
                 conn.commit()
                 pwa_backup = _backup_tenant(
                     conn, app.config["TENANT_DIR"], key, "pre-pwa"
                 )
+                conn.commit()
+            # Catálogo do PWA: foto do produto e grupos de complementos por produto.
+            product_columns = {
+                item["name"] for item in conn.execute("PRAGMA table_info(products)")
+            }
+            item_columns = {
+                item["name"] for item in conn.execute("PRAGMA table_info(itens_pedido_pwa)")
+            } if "itens_pedido_pwa" in existing_tables else set()
+            missing_catalog_tables = [
+                t for t in ("product_option_groups", "product_options")
+                if t not in existing_tables
+            ]
+            missing_catalog_columns = (
+                "image_path" not in product_columns
+                or ("itens_pedido_pwa" in existing_tables and "opcoes_json" not in item_columns)
+            )
+            catalog_backup = None
+            if missing_catalog_tables or missing_catalog_columns:
+                conn.commit()
+                catalog_backup = _backup_tenant(
+                    conn, app.config["TENANT_DIR"], key, "pre-catalog-options"
+                )
+                conn.commit()
+            conn.executescript(TENANT_SCHEMA)
+            if missing_pwa:
                 conn.execute(
                     "INSERT INTO system_events(event, detail) VALUES(?,?)",
                     ("PWA_TABLES_MIGRATION",
                      f"Tabelas incluídas: {', '.join(missing_pwa)}. "
                      f"Cópia anterior: {pwa_backup}"),
                 )
-            conn.executescript(TENANT_SCHEMA)
+            _ensure_columns(conn, "products", (("image_path", "TEXT NOT NULL DEFAULT ''"),))
+            _ensure_columns(conn, "itens_pedido_pwa", (
+                ("opcoes_json", "TEXT NOT NULL DEFAULT '[]'"),
+            ))
+            if missing_catalog_tables or missing_catalog_columns:
+                conn.execute(
+                    "INSERT INTO system_events(event, detail) VALUES(?,?)",
+                    ("CATALOG_OPTIONS_MIGRATION",
+                     "Foto e complementos por produto incluídos no catálogo. "
+                     f"Cópia anterior: {catalog_backup}"),
+                )
             _ensure_payment_columns(conn)
             _ensure_checkout_columns(conn)
             # Garante colunas de pagamento online em pedidos_pwa existentes

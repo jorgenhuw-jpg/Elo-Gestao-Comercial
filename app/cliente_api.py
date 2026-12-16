@@ -22,7 +22,8 @@ from .services.clients import normalize_document
 from .services import totp
 from .services.money import cents
 from .services.payment_gateways import (
-    GatewayError, PROVIDERS, create_checkout, fetch_payment, is_approved, is_rejected,
+    GatewayError, PROVIDERS, create_checkout, decrypt_credentials, fetch_payment,
+    is_approved, is_rejected,
 )
 
 cliente_api_bp = Blueprint("cliente_api", __name__, url_prefix="/api/cliente")
@@ -518,6 +519,80 @@ def definir_empresa():
     }})
 
 
+def _parse_opcoes(raw):
+    """Lê o snapshot de complementos salvo no item do pedido."""
+    try:
+        dados = json.loads(raw or "[]")
+    except (TypeError, ValueError):
+        return []
+    if not isinstance(dados, list):
+        return []
+    return [item for item in dados if isinstance(item, dict)]
+
+
+def _validar_opcoes(db, produto_id, opcoes):
+    """Valida os complementos escolhidos e devolve o snapshot para o pedido.
+
+    Os preços não entram aqui: os complementos são apenas observações de
+    preparo. O servidor valida os ids e as regras do grupo, nunca aceitando
+    nomes ou valores enviados pelo navegador.
+    """
+    if opcoes is None:
+        opcoes = []
+    if not isinstance(opcoes, list):
+        raise ValueError("Opções inválidas.")
+    ids = []
+    for escolha in opcoes:
+        if isinstance(escolha, dict):
+            escolha = escolha.get("id")
+        try:
+            ids.append(int(escolha))
+        except (TypeError, ValueError):
+            raise ValueError("Opção inválida.")
+    if len(set(ids)) != len(ids):
+        raise ValueError("Não selecione a mesma opção duas vezes.")
+
+    grupos = db.execute(
+        "SELECT * FROM product_option_groups WHERE product_id=? AND active=1 ORDER BY id",
+        (produto_id,),
+    ).fetchall()
+    if not ids:
+        obrigatorio = next((g for g in grupos if g["required"]), None)
+        if obrigatorio:
+            raise ValueError(f"Selecione uma opção em {obrigatorio['name']}.")
+        return []
+
+    marcadores = ",".join("?" for _ in ids)
+    encontradas = db.execute(
+        "SELECT o.id, o.name, o.group_id, g.name AS group_name, g.required, "
+        "g.min_options, g.max_options FROM product_options o "
+        "JOIN product_option_groups g ON g.id=o.group_id "
+        f"WHERE o.id IN ({marcadores}) AND o.active=1 AND g.active=1 AND g.product_id=?",
+        (*ids, produto_id),
+    ).fetchall()
+    if len(encontradas) != len(ids):
+        raise ValueError("Uma opção escolhida não está disponível para este produto.")
+
+    por_grupo = {}
+    for opcao in encontradas:
+        por_grupo.setdefault(opcao["group_id"], []).append(opcao)
+    for grupo in grupos:
+        escolhidas = por_grupo.get(grupo["id"], [])
+        minimo = max(grupo["min_options"], 1 if grupo["required"] else 0)
+        if len(escolhidas) < minimo:
+            raise ValueError(
+                f"Selecione pelo menos {minimo} opção(ões) em {grupo['name']}."
+            )
+        if grupo["max_options"] and len(escolhidas) > grupo["max_options"]:
+            raise ValueError(
+                f"Selecione no máximo {grupo['max_options']} opção(ões) em {grupo['name']}."
+            )
+    return [
+        {"id": o["id"], "grupo": o["group_name"], "nome": o["name"]}
+        for o in encontradas
+    ]
+
+
 @cliente_api_bp.route("/produtos", methods=["GET"])
 def produtos():
     """Lista produtos ativos de uma loja habilitada para PWA."""
@@ -532,16 +607,41 @@ def produtos():
         abort(404, "Loja nao encontrada ou nao habilitada para PWA.")
     db = _get_tenant_conn(empresa_id)
     try:
+        # Produtos sem estoque ficam ocultos e a quantidade exata não é exposta.
         itens = db.execute(
-            "SELECT id, sku, name, category, price_cents, stock FROM products "
-            "WHERE active=1 ORDER BY category, name",
+            "SELECT id, sku, name, category, price_cents, image_path FROM products "
+            "WHERE active=1 AND stock>0 ORDER BY category, name",
         ).fetchall()
+        resultado = []
+        for produto in itens:
+            grupos = db.execute(
+                "SELECT id, name, required, min_options, max_options "
+                "FROM product_option_groups WHERE product_id=? AND active=1 ORDER BY id",
+                (produto["id"],),
+            ).fetchall()
+            opcoes = []
+            for grupo in grupos:
+                filhos = db.execute(
+                    "SELECT id, name FROM product_options "
+                    "WHERE group_id=? AND active=1 ORDER BY id",
+                    (grupo["id"],),
+                ).fetchall()
+                opcoes.append({
+                    "id": grupo["id"], "nome": grupo["name"],
+                    "obrigatorio": bool(grupo["required"]),
+                    "min": grupo["min_options"], "max": grupo["max_options"],
+                    "itens": [{"id": o["id"], "nome": o["name"]} for o in filhos],
+                })
+            imagem = produto["image_path"] or ""
+            resultado.append({
+                "id": produto["id"], "sku": produto["sku"], "nome": produto["name"],
+                "categoria": produto["category"], "preco_cents": produto["price_cents"],
+                "imagem_url": f"/produtos-imagens/{row['db_key']}/{imagem}" if imagem else "",
+                "opcoes": opcoes,
+            })
     finally:
         db.close()
-    return jsonify({"ok": True, "produtos": [
-        {"id": p["id"], "sku": p["sku"], "nome": p["name"], "categoria": p["category"],
-         "preco_cents": p["price_cents"], "estoque": p["stock"]} for p in itens
-    ]})
+    return jsonify({"ok": True, "produtos": resultado})
 
 
 @cliente_api_bp.route("/pedidos", methods=["POST"])
@@ -595,10 +695,12 @@ def criar_pedido():
                 raise ValueError(f"Produto {produto_id} nao encontrado.")
             if produto["stock"] < qty:
                 raise ValueError(f"Estoque insuficiente para {produto['name']}.")
+            opcoes = _validar_opcoes(db, produto_id, item.get("opcoes"))
             line_total = produto["price_cents"] * qty
             total_cents += line_total
             linhas.append((produto_id, produto["name"], qty,
-                           produto["price_cents"], line_total))
+                           produto["price_cents"], line_total,
+                           json.dumps(opcoes, ensure_ascii=False)))
 
         # Aplica desconto do cupom (se houver)
         if cupom_desconto_cents > 0:
@@ -617,8 +719,9 @@ def criar_pedido():
         pedido_id = cur.lastrowid
         db.executemany(
             "INSERT INTO itens_pedido_pwa(pedido_id, produto_id, produto_nome, qty,"
-            " preco_unitario_cents, linha_total_cents) VALUES(?,?,?,?,?,?)",
-            [(pedido_id, p[0], p[1], p[2], p[3], p[4]) for p in linhas],
+            " preco_unitario_cents, linha_total_cents, opcoes_json) "
+            "VALUES(?,?,?,?,?,?,?)",
+            [(pedido_id, p[0], p[1], p[2], p[3], p[4], p[5]) for p in linhas],
         )
         db.commit()
         write_audit(customer_id, empresa_id, "PWA_PEDIDO_CRIADO",
@@ -678,8 +781,8 @@ def detalhe_pedido(pedido_id):
         if not pedido:
             abort(404, "Pedido nao encontrado.")
         itens = db.execute(
-            "SELECT produto_nome, qty, preco_unitario_cents, linha_total_cents "
-            "FROM itens_pedido_pwa WHERE pedido_id=? ORDER BY id",
+            "SELECT produto_nome, qty, preco_unitario_cents, linha_total_cents, "
+            "opcoes_json FROM itens_pedido_pwa WHERE pedido_id=? ORDER BY id",
             (pedido_id,),
         ).fetchall()
     finally:
@@ -694,7 +797,8 @@ def detalhe_pedido(pedido_id):
         "itens": [
             {"produto": i["produto_nome"], "qty": i["qty"],
              "preco_unitario_cents": i["preco_unitario_cents"],
-             "linha_total_cents": i["linha_total_cents"]} for i in itens
+             "linha_total_cents": i["linha_total_cents"],
+             "opcoes": _parse_opcoes(i["opcoes_json"])} for i in itens
         ],
     }})
 
@@ -943,8 +1047,8 @@ def recomprar_pedido(pedido_id):
     db = _get_tenant_conn(empresa_id)
     try:
         itens = db.execute(
-            "SELECT i.produto_id, i.produto_nome, i.qty, i.preco_unitario_cents "
-            "FROM itens_pedido_pwa i "
+            "SELECT i.produto_id, i.produto_nome, i.qty, i.preco_unitario_cents, "
+            "i.opcoes_json FROM itens_pedido_pwa i "
             "JOIN pedidos_pwa p ON p.id=i.pedido_id "
             "WHERE p.id=? AND p.cliente_id=?",
             (pedido_id, customer_id),
@@ -957,7 +1061,8 @@ def recomprar_pedido(pedido_id):
 
     return jsonify({"ok": True, "itens": [
         {"produto_id": i["produto_id"], "nome": i["produto_nome"],
-         "qty": i["qty"], "preco_unitario_cents": i["preco_unitario_cents"]}
+         "qty": i["qty"], "preco_unitario_cents": i["preco_unitario_cents"],
+         "opcoes": _parse_opcoes(i["opcoes_json"])}
         for i in itens
     ]})
 

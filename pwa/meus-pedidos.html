@@ -5,7 +5,7 @@
 <title>Meus pedidos · Plift Sys</title>
 <link rel="manifest" href="/pwa/manifest.json">
 <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-sRIl4kxILFvY47J16cr9ZwB07vP4J8+LH7qKQnuqkuIAvNWLzeN8tE5YBujZqJLB" crossorigin="anonymous">
-<link href="/pwa/css/design.css?v=20261215" rel="stylesheet">
+<link href="/pwa/css/design.css?v=20261216" rel="stylesheet">
 </head>
 <body>
 <div class="bg-circuit"></div>
@@ -26,9 +26,9 @@
   </nav>
 </div>
 
-<script src="/pwa/js/api.js?v=20261215"></script>
-<script src="/pwa/js/auth.js?v=20261215"></script>
-<script src="/pwa/js/app.js?v=20261215"></script>
+<script src="/pwa/js/api.js?v=20261216"></script>
+<script src="/pwa/js/auth.js?v=20261216"></script>
+<script src="/pwa/js/app.js?v=20261216"></script>
 <script>
 const cliente = obterCliente();
 if (!cliente) {
@@ -124,17 +124,20 @@ async function avaliarPedido(pedidoId) {
 async function recomprar(pedidoId) {
   try {
     const dados = await recompraPedido(pedidoId);
-    // Salva itens no carrinho via localStorage direto (usando funcoes do app.js)
-    // A funcao adicionarAoCarrinho espera objetos com produto_id, produto_nome, qty, preco_unitario_cents
-    const itens = dados.itens.map(i => ({
-      produto_id: i.produto_id,
-      produto_nome: i.nome,
-      qty: i.qty,
-      preco_unitario_cents: i.preco_unitario_cents,
-    }));
-    // Sobrescreve carrinho com os itens da recompra
-    salvarCarrinho(itens);
-    atualizarBadgeCarrinho();
+    // Recria as linhas com os mesmos complementos da compra anterior.
+    limparCarrinho();
+    for (const i of dados.itens) {
+      const opcoes = (i.opcoes || []).map((o) => ({
+        id: o.id,
+        nome: o.nome || "",
+        grupo: o.grupo || "",
+      }));
+      adicionarAoCarrinho(
+        { id: i.produto_id, nome: i.nome, preco_cents: i.preco_unitario_cents },
+        i.qty,
+        opcoes
+      );
+    }
     mostrarAlerta("alerta", "success", "Itens adicionados ao carrinho!");
     setTimeout(() => window.location.href = "/pwa/carrinho.html", 1000);
   } catch (err) {

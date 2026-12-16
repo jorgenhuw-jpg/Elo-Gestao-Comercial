@@ -1,19 +1,29 @@
 """Cadastros da loja e movimentação auditável de estoque."""
+import os
+import secrets
 import sqlite3
-from flask import (Blueprint, current_app, flash, jsonify, redirect, render_template,
-                   request, session, url_for)
+from flask import (Blueprint, abort, current_app, flash, jsonify, redirect,
+                   render_template, request, session, url_for)
 from .services.cep import CepError, lookup_cep
 from .services.clients import format_document, normalize_document, only_digits, save_client
 from .services.common import company_required, rows, row
 from .services.money import cents
 from .services.stock import whole_units
-from .db import tenant_db, audit
+from .db import master_db, tenant_db, audit
 from .security import rate_limit, require_login, roles_required
 
 catalog_bp = Blueprint("catalog", __name__)
 
 # Nomes de tabela só podem vir desta lista fixa.
 _ALLOWED_TABLES = {"products", "suppliers"}
+
+_IMAGE_TYPES = {
+    "jpg": ("image/jpeg", "image/jpg"),
+    "jpeg": ("image/jpeg", "image/jpg"),
+    "png": ("image/png",),
+    "webp": ("image/webp",),
+}
+_MAX_IMAGE_BYTES = 2 * 1024 * 1024
 
 
 def _table(name):
@@ -22,12 +32,87 @@ def _table(name):
     return name
 
 
+def _current_db_key():
+    company = session.get("company") or {}
+    trusted = master_db().execute(
+        "SELECT db_key FROM companies WHERE id=? AND active=1", (company.get("id"),)
+    ).fetchone()
+    if not trusted:
+        raise ValueError("Empresa indisponível.")
+    return trusted["db_key"]
+
+
+def _image_dir(db_key):
+    return os.path.join(current_app.config["PRODUCT_IMAGE_DIR"], db_key)
+
+
+def _image_url(db_key, image_path):
+    return f"/produtos-imagens/{db_key}/{image_path}" if image_path else ""
+
+
+def _validar_imagem(upload):
+    """Valida a foto enviada e devolve (extensão, bytes)."""
+    ext = os.path.splitext(upload.filename or "")[1].lower().lstrip(".")
+    if ext not in _IMAGE_TYPES:
+        raise ValueError("Use uma imagem JPG, PNG ou WebP.")
+    if (upload.mimetype or "").lower() not in _IMAGE_TYPES[ext]:
+        raise ValueError("Tipo de imagem não aceito.")
+    data = upload.read(_MAX_IMAGE_BYTES + 1)
+    if not data:
+        raise ValueError("Arquivo de imagem vazio.")
+    if len(data) > _MAX_IMAGE_BYTES:
+        raise ValueError("A imagem deve ter no máximo 2 MB.")
+    if ext in ("jpg", "jpeg"):
+        valido = data[:3] == b"\xff\xd8\xff"
+    elif ext == "png":
+        valido = data.startswith(b"\x89PNG\r\n\x1a\n")
+    else:
+        valido = data[:4] == b"RIFF" and data[8:12] == b"WEBP"
+    if not valido:
+        raise ValueError("O arquivo não é uma imagem válida.")
+    return ext, data
+
+
+def _salvar_imagem(db_key, ext, data):
+    nome = f"{secrets.token_hex(16)}.{ext}"
+    pasta = _image_dir(db_key)
+    os.makedirs(pasta, exist_ok=True)
+    with open(os.path.join(pasta, nome), "wb") as arquivo:
+        arquivo.write(data)
+    return nome
+
+
+def _remover_imagem(db_key, nome):
+    if not nome:
+        return
+    try:
+        os.remove(os.path.join(_image_dir(db_key), nome))
+    except OSError:
+        pass
+
+
 def _list(table, title, endpoint, inactive_items=None):
     table = _table(table)
     data = rows(f"SELECT * FROM {table} WHERE active=1 ORDER BY name")
     selected = row(f"SELECT * FROM {table} WHERE id=? AND active=1", (request.args.get("edit", "0"),)) if request.args.get("edit", "").isdigit() else None
+    option_groups = []
+    if table == "products":
+        db_key = _current_db_key()
+        for item in data + (inactive_items or []):
+            item["image_url"] = _image_url(db_key, item.get("image_path", ""))
+        if selected:
+            option_groups = rows(
+                "SELECT * FROM product_option_groups WHERE product_id=? AND active=1 ORDER BY id",
+                (selected["id"],),
+            )
+            for group in option_groups:
+                group["options"] = rows(
+                    "SELECT * FROM product_options WHERE group_id=? AND active=1 ORDER BY id",
+                    (group["id"],),
+                )
     return render_template("catalog.html", title=title, endpoint=endpoint, items=data,
-                           editing=selected, inactive_items=inactive_items or [])
+                           editing=selected, inactive_items=inactive_items or [],
+                           option_groups=option_groups)
 
 @catalog_bp.get("/products")
 @require_login
@@ -43,28 +128,49 @@ def products():
 @company_required
 def product_save():
     db = tenant_db(); pid = request.form.get("id", "")
+    db_key = ""
+    novo_arquivo = None
+    arquivo_antigo = ""
     try:
+        db_key = _current_db_key()
         db.execute("BEGIN IMMEDIATE")
         name = request.form.get("name", "").strip()
         price = cents(request.form.get("price")); cost = cents(request.form.get("cost"))
         qty = whole_units(request.form.get("stock", "0"), "Estoque"); min_qty = whole_units(request.form.get("min_stock", "0"), "Estoque mínimo")
         if not name or qty < 0 or min_qty < 0: raise ValueError("Informe nome e quantidades válidas.")
+        old = None
         if pid:
             old = row("SELECT * FROM products WHERE id=?", (pid,))
             if not old: raise ValueError("Produto não encontrado.")
+        upload = request.files.get("image")
+        image_path = old["image_path"] if old and old.get("image_path") else ""
+        if upload and upload.filename:
+            ext, data = _validar_imagem(upload)
+            novo_arquivo = _salvar_imagem(db_key, ext, data)
+            arquivo_antigo = image_path
+            image_path = novo_arquivo
+        if pid:
             delta = qty - old["stock"]
-            db.execute("UPDATE products SET sku=?,name=?,category=?,price_cents=?,cost_cents=?,stock=?,min_stock=? WHERE id=?",
-                (request.form.get("sku", "").strip() or None, name, request.form.get("category", "").strip(), price, cost, qty, min_qty, pid))
+            db.execute("UPDATE products SET sku=?,name=?,category=?,price_cents=?,cost_cents=?,stock=?,min_stock=?,image_path=? WHERE id=?",
+                (request.form.get("sku", "").strip() or None, name, request.form.get("category", "").strip(), price, cost, qty, min_qty, image_path, pid))
             if delta: db.execute("INSERT INTO stock_moves(product_id,user_id,kind,qty,note) VALUES(?,?,?,?,?)", (pid, session["user"]["id"], "AJUSTE", delta, "Ajuste pelo cadastro"))
         else:
-            cur = db.execute("INSERT INTO products(sku,name,category,price_cents,cost_cents,stock,min_stock) VALUES(?,?,?,?,?,?,?)",
-                (request.form.get("sku", "").strip() or None, name, request.form.get("category", "").strip(), price, cost, qty, min_qty))
+            cur = db.execute("INSERT INTO products(sku,name,category,price_cents,cost_cents,stock,min_stock,image_path) VALUES(?,?,?,?,?,?,?,?)",
+                (request.form.get("sku", "").strip() or None, name, request.form.get("category", "").strip(), price, cost, qty, min_qty, image_path))
             if qty: db.execute("INSERT INTO stock_moves(product_id,user_id,kind,qty,note) VALUES(?,?,?,?,?)", (cur.lastrowid, session["user"]["id"], "ENTRADA", qty, "Estoque inicial"))
-        db.commit(); audit("PRODUCT_SAVED", name); flash("Produto salvo.", "success")
-    except ValueError as e:
-        db.rollback(); flash(str(e), "danger")
+        db.commit()
+        if novo_arquivo:
+            _remover_imagem(db_key, arquivo_antigo)
+        audit("PRODUCT_SAVED", name); flash("Produto salvo.", "success")
+    except (ValueError, RuntimeError) as e:
+        db.rollback()
+        if novo_arquivo:
+            _remover_imagem(db_key, novo_arquivo)
+        flash(str(e), "danger")
     except sqlite3.Error:
         db.rollback()
+        if novo_arquivo:
+            _remover_imagem(db_key, novo_arquivo)
         current_app.logger.exception("Falha ao salvar produto.")
         flash("Não foi possível salvar. Confira se o SKU já está cadastrado.", "danger")
     return redirect(url_for("catalog.products"))
@@ -118,6 +224,152 @@ def product_activate(pid):
     else:
         flash("Produto inativo não encontrado.", "warning")
     return redirect(url_for("catalog.products"))
+
+
+def _grupo_ativo(gid):
+    return row(
+        "SELECT * FROM product_option_groups WHERE id=? AND active=1", (gid,)
+    )
+
+
+def _limites_grupo(required, minimo, maximo):
+    if minimo < 0 or maximo < 0 or (maximo and minimo > maximo):
+        raise ValueError(" Informe limites válidos para o grupo.")
+    if required and minimo < 1:
+        minimo = 1
+    return 1 if required else 0, minimo, maximo
+
+
+@catalog_bp.post("/products/<int:pid>/option-groups")
+@require_login
+@roles_required("ADMIN", "LOJA")
+@company_required
+def option_group_create(pid):
+    db = tenant_db()
+    try:
+        produto = row("SELECT id FROM products WHERE id=? AND active=1", (pid,))
+        if not produto:
+            raise ValueError("Produto não encontrado.")
+        nome = request.form.get("name", "").strip()[:120]
+        if not nome:
+            raise ValueError("Informe o nome do grupo de complementos.")
+        required, minimo, maximo = _limites_grupo(
+            bool(request.form.get("required")),
+            int(request.form.get("min_options", "0") or 0),
+            int(request.form.get("max_options", "1") or 1),
+        )
+        db.execute(
+            "INSERT INTO product_option_groups(product_id,name,required,min_options,max_options) "
+            "VALUES(?,?,?,?,?)", (pid, nome, required, minimo, maximo)
+        )
+        db.commit()
+        audit("PRODUCT_OPTION_GROUP_SAVED", f"produto={pid}; grupo={nome}")
+        flash("Grupo de complementos incluído.", "success")
+    except (ValueError, TypeError) as e:
+        db.rollback(); flash(str(e).strip(), "danger")
+    except sqlite3.Error:
+        db.rollback()
+        current_app.logger.exception("Falha ao incluir grupo de complementos.")
+        flash("Não foi possível incluir o grupo.", "danger")
+    return redirect(url_for("catalog.products", edit=pid))
+
+
+@catalog_bp.post("/products/option-groups/<int:gid>/update")
+@require_login
+@roles_required("ADMIN", "LOJA")
+@company_required
+def option_group_update(gid):
+    db = tenant_db()
+    grupo = _grupo_ativo(gid)
+    if not grupo:
+        abort(404)
+    try:
+        nome = request.form.get("name", "").strip()[:120]
+        if not nome:
+            raise ValueError("Informe o nome do grupo de complementos.")
+        required, minimo, maximo = _limites_grupo(
+            bool(request.form.get("required")),
+            int(request.form.get("min_options", "0") or 0),
+            int(request.form.get("max_options", "1") or 1),
+        )
+        db.execute(
+            "UPDATE product_option_groups SET name=?,required=?,min_options=?,max_options=? "
+            "WHERE id=?", (nome, required, minimo, maximo, gid)
+        )
+        db.commit()
+        audit("PRODUCT_OPTION_GROUP_SAVED", f"grupo={gid}; nome={nome}")
+        flash("Grupo de complementos atualizado.", "success")
+    except (ValueError, TypeError) as e:
+        db.rollback(); flash(str(e).strip(), "danger")
+    except sqlite3.Error:
+        db.rollback()
+        current_app.logger.exception("Falha ao atualizar grupo de complementos.")
+        flash("Não foi possível atualizar o grupo.", "danger")
+    return redirect(url_for("catalog.products", edit=grupo["product_id"]))
+
+
+@catalog_bp.post("/products/option-groups/<int:gid>/deactivate")
+@require_login
+@roles_required("ADMIN", "LOJA")
+@company_required
+def option_group_deactivate(gid):
+    db = tenant_db()
+    grupo = _grupo_ativo(gid)
+    if not grupo:
+        abort(404)
+    db.execute("UPDATE product_option_groups SET active=0 WHERE id=?", (gid,))
+    db.execute("UPDATE product_options SET active=0 WHERE group_id=?", (gid,))
+    db.commit()
+    audit("PRODUCT_OPTION_GROUP_DEACTIVATED", f"grupo={gid}")
+    flash("Grupo de complementos removido.", "success")
+    return redirect(url_for("catalog.products", edit=grupo["product_id"]))
+
+
+@catalog_bp.post("/products/option-groups/<int:gid>/options")
+@require_login
+@roles_required("ADMIN", "LOJA")
+@company_required
+def option_create(gid):
+    db = tenant_db()
+    grupo = _grupo_ativo(gid)
+    if not grupo:
+        abort(404)
+    try:
+        nome = request.form.get("name", "").strip()[:160]
+        if not nome:
+            raise ValueError("Informe o nome do complemento.")
+        db.execute("INSERT INTO product_options(group_id,name) VALUES(?,?)", (gid, nome))
+        db.commit()
+        audit("PRODUCT_OPTION_SAVED", f"grupo={gid}; opcao={nome}")
+        flash("Complemento incluído.", "success")
+    except ValueError as e:
+        db.rollback(); flash(str(e), "danger")
+    except sqlite3.Error:
+        db.rollback()
+        current_app.logger.exception("Falha ao incluir complemento.")
+        flash("Não foi possível incluir o complemento.", "danger")
+    return redirect(url_for("catalog.products", edit=grupo["product_id"]))
+
+
+@catalog_bp.post("/products/options/<int:oid>/deactivate")
+@require_login
+@roles_required("ADMIN", "LOJA")
+@company_required
+def option_deactivate(oid):
+    db = tenant_db()
+    opcao = row(
+        "SELECT o.id, g.product_id FROM product_options o "
+        "JOIN product_option_groups g ON g.id=o.group_id "
+        "WHERE o.id=? AND o.active=1", (oid,)
+    )
+    if not opcao:
+        abort(404)
+    db.execute("UPDATE product_options SET active=0 WHERE id=?", (oid,))
+    db.commit()
+    audit("PRODUCT_OPTION_DEACTIVATED", f"opcao={oid}")
+    flash("Complemento removido.", "success")
+    return redirect(url_for("catalog.products", edit=opcao["product_id"]))
+
 
 def _contact_post(table):
     table = _table(table)

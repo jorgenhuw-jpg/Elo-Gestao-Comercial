@@ -78,6 +78,18 @@
                         </div>
                     </td>
                 </tr>
+                <tr class="table-light">
+                    <td colspan="7">
+                        <small class="text-secondary">Itens do pedido</small>
+                        <ul class="mb-0 ps-3">
+                            {% for item in itens_por_pedido.get(p.id, []) %}
+                            <li>{{ item.qty }} × {{ item.nome }}{% if item.opcoes %} — {{ item.opcoes|join(', ') }}{% endif %}</li>
+                            {% else %}
+                            <li class="text-secondary">Sem detalhe de itens.</li>
+                            {% endfor %}
+                        </ul>
+                    </td>
+                </tr>
                 {% endfor %}
             </tbody>
         </table>
