@@ -1967,6 +1967,51 @@ class SecurityTests(unittest.TestCase):
             response = self.client.post("/api/cliente/google", json={"credential": "x"})
         self.assertEqual(response.status_code, 403)
 
+    def test_cadastro_completo_cria_conta_e_registra_consentimento(self):
+        self.master_change(
+            "UPDATE companies SET pwa_pedidos_ativo=1 WHERE id=?", (self.company,))
+        dados = {
+            "nome": "Cliente Novo",
+            "email": "cliente.novo@example.com",
+            "senha": PASSWORD,
+            "cpf_cnpj": "123.456.789-01",
+            "telefone": "(11) 99999-8888",
+            "endereco_entrega": "Rua B, 10 - Centro",
+            "db_key": self._db_key(self.company),
+            "lgpd_consent": True,
+        }
+
+        sem_consentimento = dict(dados)
+        sem_consentimento.pop("lgpd_consent")
+        self.assertEqual(
+            self.client.post("/api/cliente/cadastro", json=sem_consentimento).status_code,
+            400,
+        )
+
+        criado = self.client.post("/api/cliente/cadastro", json=dados)
+        self.assertEqual(criado.status_code, 201)
+        self.assertTrue(criado.get_json()["ok"])
+        self.assertEqual(criado.get_json()["email"], dados["email"])
+
+        duplicado = self.client.post("/api/cliente/cadastro", json=dados)
+        self.assertEqual(duplicado.status_code, 409)
+
+        with self.client.session_transaction() as sess:
+            self.assertNotIn("customer_id", sess)
+
+        with self.app.app_context():
+            row = master_db().execute(
+                "SELECT cpf_cnpj, telefone, endereco_entrega, empresa_id, "
+                "lgpd_consent, lgpd_consent_at FROM clientes_pwa WHERE email=?",
+                (dados["email"],),
+            ).fetchone()
+            self.assertEqual(row["cpf_cnpj"], "12345678901")
+            self.assertEqual(row["telefone"], dados["telefone"])
+            self.assertEqual(row["endereco_entrega"], dados["endereco_entrega"])
+            self.assertEqual(row["empresa_id"], self.company)
+            self.assertEqual(row["lgpd_consent"], 1)
+            self.assertIsNotNone(row["lgpd_consent_at"])
+
     def _google_login(self, email="cliente.link@example.com", sub="google-sub-link"):
         info = {
             "sub": sub, "email": email, "email_verified": True,

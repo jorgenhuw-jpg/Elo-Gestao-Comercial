@@ -1,0 +1,306 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Criar conta · Plift Sys</title>
+<link rel="manifest" href="/pwa/manifest.json">
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+html { min-height: 100%; }
+
+body {
+  min-height: 100%;
+  width: 100%;
+  background: #050708;
+  color: #edf0ef;
+  font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  overflow-x: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 40px 16px;
+  position: relative;
+}
+
+.bg-circuit {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  background-image:
+    linear-gradient(rgba(255,99,56,0.03) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255,99,56,0.03) 1px, transparent 1px);
+  background-size: 30px 30px;
+  mask-image: radial-gradient(circle at 50% 50%, #000 60%, transparent 100%);
+  pointer-events: none;
+}
+
+.bg-glow {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  width: 60vw;
+  height: 60vw;
+  max-width: 700px;
+  max-height: 700px;
+  background: radial-gradient(circle, rgba(255,99,56,0.15) 0%, rgba(255,99,56,0.05) 40%, transparent 70%);
+  z-index: 0;
+  pointer-events: none;
+  filter: blur(40px);
+  animation: pulse 6s ease-in-out infinite;
+}
+
+@keyframes pulse {
+  0%, 100% { transform: translate(-50%, -50%) scale(1); opacity: 0.6; }
+  50% { transform: translate(-50%, -50%) scale(1.15); opacity: 0.9; }
+}
+
+.login-card {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  max-width: 440px;
+  margin: 0 auto;
+  padding: clamp(1.75rem, 5vw, 2.75rem) clamp(1.25rem, 4vw, 2.25rem);
+  background: #0f1518;
+  border: 1px solid rgba(255,99,56,0.40);
+  border-radius: 22px;
+  box-shadow: 0 20px 60px rgba(0,0,0,0.6), 0 0 0 1px rgba(255,99,56,0.08);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 1.5rem;
+}
+
+.logo { width: 40px; height: 40px; }
+.logo path { fill: #ff6338; }
+
+.brand-text h1 {
+  font-size: 1.5rem;
+  font-weight: 700;
+  letter-spacing: -0.5px;
+  color: #edf0ef;
+}
+
+.brand-text p {
+  font-size: 0.95rem;
+  color: #a0a8a9;
+  margin-top: 0.25rem;
+}
+
+.login-card form {
+  display: flex;
+  flex-direction: column;
+  gap: 1.1rem;
+  margin-top: 1rem;
+}
+
+.input-group { position: relative; }
+
+.input-group label {
+  display: block;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: #a0a8a9;
+  margin-bottom: 0.5rem;
+}
+
+.input-group input {
+  width: 100%;
+  padding: 0.85rem 1rem;
+  background: #0a0d10;
+  border: 1px solid #273034;
+  border-radius: 10px;
+  color: #edf0ef;
+  font-size: 0.95rem;
+  outline: none;
+  transition: border-color 0.2s;
+}
+
+.input-group input::placeholder { color: #6b7275; }
+
+.input-group input:focus {
+  border-color: #ff6338;
+  box-shadow: 0 0 0 3px rgba(255,99,56,0.1);
+}
+
+.senha-dica {
+  font-size: 0.78rem;
+  color: #6b7275;
+  margin-top: 0.4rem;
+  line-height: 1.4;
+}
+
+.lgpd-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+}
+
+.lgpd-row input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  margin-top: 0.1rem;
+  accent-color: #ff6338;
+  background: #0a0d10;
+  cursor: pointer;
+  flex: 0 0 18px;
+}
+
+.lgpd-row label {
+  font-size: 0.85rem;
+  color: #a0a8a9;
+  cursor: pointer;
+  line-height: 1.4;
+}
+
+.loja-info {
+  margin-bottom: 1rem;
+  padding: 0.6rem 0.8rem;
+  border-radius: 10px;
+  background: rgba(255,99,56,0.08);
+  border: 1px solid rgba(255,99,56,0.25);
+  color: #ffd2c4;
+  font-size: 0.85rem;
+}
+
+.actions-row {
+  display: flex;
+  justify-content: center;
+  margin-top: 0.5rem;
+}
+
+.btn-signin {
+  flex: 0 0 auto;
+  width: 100%;
+  min-width: 220px;
+  padding: 0.95rem 2rem;
+  background: #ff6338;
+  border: none;
+  border-radius: 12px;
+  color: #fff;
+  font-size: 1rem;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 0 20px rgba(255,99,56,0.35);
+  transition: transform 0.15s, box-shadow 0.15s;
+}
+
+.btn-signin:active { transform: scale(0.98); }
+.btn-signin:disabled { opacity: 0.6; cursor: not-allowed; transform: none; }
+
+.form-msg {
+  margin-top: 0.75rem;
+  padding: 0.7rem 0.85rem;
+  border-radius: 10px;
+  background: rgba(255,99,56,0.12);
+  border: 1px solid rgba(255,99,56,0.35);
+  color: #ffd2c4;
+  font-size: 0.85rem;
+}
+
+.form-msg[hidden] { display: none; }
+
+.footer {
+  margin-top: 1.5rem;
+  text-align: center;
+  font-size: 0.9rem;
+  color: #a0a8a9;
+}
+
+.footer span { color: #6b7275; }
+
+.footer a {
+  color: #ff6338;
+  text-decoration: none;
+  font-weight: 600;
+}
+
+.footer a:hover { text-decoration: underline; }
+
+@media (max-width: 480px) {
+  body { padding: 24px 16px; }
+  .login-card { padding: 1.5rem 1.25rem; border-radius: 18px; }
+}
+</style>
+</head>
+<body>
+  <div class="bg-circuit"></div>
+  <div class="bg-glow"></div>
+
+  <div class="login-card">
+    <div class="brand">
+      <svg class="logo" viewBox="0 0 24 24">
+        <path d="M12 2c-3 3-4 6-4 10v6l4 2 4-2v-6c0-4-1-7-4-10ZM8 14l-3 4 4-1M7 3l3 4-4-1M10 20l2 2 2-2"/>
+      </svg>
+      <div class="brand-text">
+        <h1>Plift Sys</h1>
+        <p>Crie sua conta</p>
+      </div>
+    </div>
+
+    <div id="lojaInfo" class="loja-info" hidden></div>
+
+    <form id="formCadastro">
+      <div class="input-group">
+        <label for="cadastroNome">Nome completo</label>
+        <input class="form-control" type="text" id="cadastroNome" autocomplete="name" placeholder="Seu nome" required minlength="2" maxlength="150">
+      </div>
+
+      <div class="input-group">
+        <label for="cadastroEmail">Endereço de e-mail</label>
+        <input class="form-control" type="email" id="cadastroEmail" autocomplete="email" placeholder="name@example.com" required>
+      </div>
+
+      <div class="input-group">
+        <label for="cadastroSenha">Senha</label>
+        <input class="form-control" type="password" id="cadastroSenha" autocomplete="new-password" placeholder="Mínimo de 12 caracteres" required minlength="12">
+        <div class="senha-dica">Use letras maiúsculas, minúsculas, números ou símbolos (pelo menos 3 tipos).</div>
+      </div>
+
+      <div class="input-group">
+        <label for="cadastroSenhaConfirmacao">Confirmar senha</label>
+        <input class="form-control" type="password" id="cadastroSenhaConfirmacao" autocomplete="new-password" placeholder="Repita a senha" required minlength="12">
+      </div>
+
+      <div class="input-group">
+        <label for="cadastroDocumento">CPF/CNPJ</label>
+        <input class="form-control" type="text" id="cadastroDocumento" inputmode="numeric" maxlength="18" placeholder="000.000.000-00 ou 00.000.000/0000-00" required>
+      </div>
+
+      <div class="input-group">
+        <label for="cadastroTelefone">Telefone</label>
+        <input class="form-control" type="tel" id="cadastroTelefone" inputmode="tel" autocomplete="tel" maxlength="30" placeholder="(00) 00000-0000" required>
+      </div>
+
+      <div class="input-group">
+        <label for="cadastroEndereco">Endereço de entrega</label>
+        <input class="form-control" type="text" id="cadastroEndereco" autocomplete="street-address" maxlength="300" placeholder="Rua, número, bairro, cidade" required>
+      </div>
+
+      <div class="lgpd-row">
+        <input type="checkbox" id="cadastroLgpd" required>
+        <label for="cadastroLgpd">Li e aceito os termos de uso e a política de privacidade.</label>
+      </div>
+
+      <div class="actions-row">
+        <button class="btn-signin" type="submit" id="btnCadastrar">Criar conta</button>
+      </div>
+    </form>
+
+    <div class="form-msg" id="cadastroMsg" role="alert" hidden></div>
+
+    <div class="footer">
+      <span>Já tem uma conta?</span>
+      <a href="/pwa/login.html" id="linkEntrar">Entrar</a>
+    </div>
+  </div>
+
+  <script src="/pwa/js/api.js?v=20261217a"></script>
+  <script src="/pwa/js/cadastro.js?v=20261217a"></script>
+</body>
+</html>

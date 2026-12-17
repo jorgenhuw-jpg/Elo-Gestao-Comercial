@@ -13,6 +13,8 @@
   const form = document.getElementById("formLogin");
   const mensagem = document.getElementById("loginMsg");
   const googleSlot = document.getElementById("googleBtn");
+  const linkCadastro = document.querySelector("a.signup");
+  const params = new URLSearchParams(window.location.search);
 
   let lojas = [];
   let lojaAtual = null;
@@ -63,7 +65,6 @@
       lojas = [];
     }
 
-    const params = new URLSearchParams(window.location.search);
     if (params.get("loja_indisponivel")) {
       esquecerLoja();
       mostrarErro("Esta loja não está disponível no momento.");
@@ -192,9 +193,27 @@
     });
   }
 
+  function atualizarLinkCadastro() {
+    if (!linkCadastro) return;
+    const destino = new URL("/pwa/cadastro.html", window.location.origin);
+    const loja = (params.get("loja") || "").trim() || (lojaAtual && lojaAtual.db_key) || "";
+    if (loja) destino.searchParams.set("loja", loja);
+    linkCadastro.href = destino.toString();
+  }
+
+  function aplicarCadastroConcluido() {
+    if (params.get("cadastro") !== "ok") return;
+    const email = (params.get("email") || "").trim();
+    const campoEmail = document.getElementById("loginEmail");
+    if (email && campoEmail && !campoEmail.value) campoEmail.value = email;
+    mostrarErro("Cadastro realizado. Entre com seu e-mail e senha para continuar.");
+  }
+
   if (form) form.addEventListener("submit", entrarComSenha);
   window.addEventListener("load", async () => {
     await carregarLojas();
+    atualizarLinkCadastro();
+    aplicarCadastroConcluido();
     iniciarGoogle(0);
   });
 })();

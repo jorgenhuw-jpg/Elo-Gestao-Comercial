@@ -178,6 +178,10 @@ def cadastro():
     cpf_cnpj = str(data.get("cpf_cnpj", "")).strip()
     telefone = str(data.get("telefone", "")).strip()
     endereco = str(data.get("endereco_entrega", "")).strip()
+    consentido = bool(data.get("lgpd_consent", False))
+
+    if _client_rate_limit("cadastro:" + (request.remote_addr or "unknown"), 30, 3600):
+        abort(429, "Muitos cadastros. Aguarde e tente novamente.")
 
     if not nome or len(nome) < 2 or len(nome) > 150:
         return jsonify({"ok": False, "erro": "Nome invalido."}), 400
@@ -192,6 +196,13 @@ def cadastro():
     cpf_cnpj = normalize_document(cpf_cnpj) if cpf_cnpj else ""
     if cpf_cnpj and len(cpf_cnpj) not in (11, 14):
         return jsonify({"ok": False, "erro": "CPF/CNPJ invalido."}), 400
+    if len(telefone) > 30:
+        return jsonify({"ok": False, "erro": "Telefone invalido."}), 400
+    if len(endereco) > 300:
+        return jsonify({"ok": False, "erro": "Endereço muito longo."}), 400
+    if not consentido:
+        return jsonify({"ok": False,
+                        "erro": "Aceite os termos de uso e privacidade para continuar."}), 400
 
     # Verifica se empresa existe e tem PWA ativo (se fornecido db_key)
     db_key = str(data.get("db_key", "")).strip()
@@ -209,6 +220,7 @@ def cadastro():
         empresa_id = row["id"]
 
     senha_hash = generate_password_hash(senha)
+    consentido_em = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     db = master_db()
     try:
         db.execute("BEGIN IMMEDIATE")
@@ -219,12 +231,14 @@ def cadastro():
             return jsonify({"ok": False, "erro": "CPF/CNPJ ja cadastrado."}), 409
         db.execute(
             "INSERT INTO clientes_pwa(nome,email,senha_hash,cpf_cnpj,telefone,"
-            "endereco_entrega,empresa_id) VALUES(?,?,?,?,?,?,?)",
-            (nome, email, senha_hash, cpf_cnpj, telefone, endereco, empresa_id),
+            "endereco_entrega,empresa_id,lgpd_consent,lgpd_consent_at) "
+            "VALUES(?,?,?,?,?,?,?,?,?)",
+            (nome, email, senha_hash, cpf_cnpj, telefone, endereco, empresa_id,
+             1, consentido_em),
         )
         db.commit()
         write_audit(None, empresa_id, "PWA_CADASTRO_CLIENTE",
-                    f"email={email}; empresa={empresa_id}")
+                    f"email={email}; empresa={empresa_id}; lgpd=1")
     except sqlite3.IntegrityError:
         db.rollback()
         return jsonify({"ok": False, "erro": "E-mail ou CPF/CNPJ ja cadastrado."}), 409
@@ -232,7 +246,9 @@ def cadastro():
         db.rollback()
         current_app.logger.exception("Falha ao cadastrar cliente PWA.")
         return jsonify({"ok": False, "erro": "Nao foi possivel cadastrar."}), 500
-    return jsonify({"ok": True, "mensagem": "Cadastro realizado com sucesso."}), 201
+    return jsonify({
+        "ok": True, "mensagem": "Cadastro realizado com sucesso.", "email": email,
+    }), 201
 
 
 @cliente_api_bp.route("/login", methods=["POST"])
