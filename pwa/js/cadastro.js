@@ -68,7 +68,7 @@
 
     if (lojaInfo) {
       if (lojaAtual) {
-        lojaInfo.textContent = `Você está se cadastrando na loja ${lojaAtual.name}.`;
+        lojaInfo.textContent = `Você está se cadastrando na loja ${lojaAtual.nome}.`;
         lojaInfo.hidden = false;
       } else {
         lojaInfo.hidden = true;
