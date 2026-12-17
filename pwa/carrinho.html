@@ -5,7 +5,7 @@
 <title>Carrinho · Plift Sys</title>
 <link rel="manifest" href="/pwa/manifest.json">
 <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-sRIl4kxILFvY47J16cr9ZwB07vP4J8+LH7qKQnuqkuIAvNWLzeN8tE5YBujZqJLB" crossorigin="anonymous">
-<link href="/pwa/css/design.css?v=20261216f" rel="stylesheet">
+<link href="/pwa/css/design.css?v=20261216g" rel="stylesheet">
 </head>
 <body>
 <div class="bg-circuit"></div>
@@ -54,9 +54,9 @@
   </div>
 </div>
 
-<script src="/pwa/js/api.js?v=20261216f"></script>
-<script src="/pwa/js/auth.js?v=20261216f"></script>
-<script src="/pwa/js/app.js?v=20261216f"></script>
+<script src="/pwa/js/api.js?v=20261216g"></script>
+<script src="/pwa/js/auth.js?v=20261216g"></script>
+<script src="/pwa/js/app.js?v=20261216g"></script>
 <script>
 exigirCadastroCompleto();
 
@@ -98,19 +98,21 @@ function renderCarrinho() {
     const opcoes = opcoesTexto(item);
     html += `
       <div class="order-item">
-        <div>
+        <div class="order-item-info">
           <div class="order-item-name">${escapeHtml(item.produto_nome)}</div>
           ${opcoes ? `<div class="cart-opcoes">${escapeHtml(opcoes)}</div>` : ""}
+          <div class="order-item-side">
+            <span class="order-item-total">${fmtCents(linha)}</span>
+            <button class="btn btn-sm btn-outline-danger" data-acao="remover" data-chave="${escapeHtml(item.chave)}">Remover</button>
+          </div>
+        </div>
+        <div class="order-item-controls">
           <div class="order-item-qty">${fmtCents(item.preco_unitario_cents)} cada</div>
-          <div class="qty-stepper mt-4">
+          <div class="qty-stepper">
             <button type="button" data-acao="diminuir" data-chave="${escapeHtml(item.chave)}" aria-label="Diminuir">−</button>
             <input type="number" min="1" step="1" value="${item.qty}" data-chave="${escapeHtml(item.chave)}" aria-label="Quantidade">
             <button type="button" data-acao="aumentar" data-chave="${escapeHtml(item.chave)}" aria-label="Aumentar">+</button>
           </div>
-        </div>
-        <div>
-          <span class="order-item-total">${fmtCents(linha)}</span>
-          <button class="btn btn-sm btn-outline-danger ms-2" data-acao="remover" data-chave="${escapeHtml(item.chave)}">Remover</button>
         </div>
       </div>
     `;
