@@ -6,6 +6,26 @@
 <link rel="manifest" href="/pwa/manifest.json">
 <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-sRIl4kxILFvY47J16cr9ZwB07vP4J8+LH7qKQnuqkuIAvNWLzeN8tE5YBujZqJLB" crossorigin="anonymous">
 <link href="/pwa/css/design.css?v=20261216d" rel="stylesheet">
+<style>
+  .pedidos-tabs { display: flex; gap: 0.5rem; margin-bottom: 1rem; }
+  .pedidos-tabs button {
+    flex: 1;
+    padding: 0.7rem 0.5rem;
+    border-radius: 10px;
+    border: 1px solid var(--edge);
+    background: #0a0d10;
+    color: var(--sub);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .pedidos-tabs button.active {
+    background: rgba(255, 99, 56, 0.12);
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+  .pedidos-tabs button:disabled { opacity: 0.6; cursor: default; }
+</style>
 </head>
 <body>
 <div class="bg-circuit"></div>
@@ -15,14 +35,20 @@
 
   <h2>Meus pedidos</h2>
 
+  <div class="pedidos-tabs">
+    <button type="button" id="abaAndamento" class="active">Em andamento</button>
+    <button type="button" id="abaHistorico">Histórico</button>
+  </div>
+
   <div id="listaPedidos">
     <div class="text-muted">Carregando pedidos...</div>
   </div>
 
   <nav class="nav-bottom">
-    <a href="/pwa/catalogo.html"><span class="icon">📦</span><span>Catálogo</span></a>
+    <a href="/pwa/catalogo.html"><span class="icon">🛍️</span><span>Catálogo</span></a>
+    <a href="/pwa/meus-pedidos.html" class="active"><span class="icon">📦</span><span>Pedidos</span></a>
     <a href="/pwa/carrinho.html"><span class="icon">🛒</span><span>Carrinho</span></a>
-    <a href="/pwa/perfil.html" class="active"><span class="icon">👤</span><span>Perfil</span></a>
+    <a href="/pwa/perfil.html"><span class="icon">👤</span><span>Perfil</span></a>
   </nav>
 </div>
 
@@ -54,55 +80,96 @@ const PAGAMENTO_LABELS = {
   ERROR: "Erro",
 };
 
+const STATUS_EM_ANDAMENTO = new Set(["PENDENTE", "ACEITO", "EM_PREPARACAO", "PRONTO"]);
+let todosPedidos = [];
+let abaAtual = "andamento";
+
+function pedidosDaAba() {
+  return todosPedidos.filter((p) => (
+    abaAtual === "andamento"
+      ? STATUS_EM_ANDAMENTO.has(p.status)
+      : !STATUS_EM_ANDAMENTO.has(p.status)
+  ));
+}
+
+function atualizarRotulosAbas() {
+  const andamento = todosPedidos.filter((p) => STATUS_EM_ANDAMENTO.has(p.status)).length;
+  const historico = todosPedidos.length - andamento;
+  document.getElementById("abaAndamento").textContent = `Em andamento (${andamento})`;
+  document.getElementById("abaHistorico").textContent = `Histórico (${historico})`;
+}
+
+function definirAba(aba) {
+  abaAtual = aba;
+  document.getElementById("abaAndamento").classList.toggle("active", aba === "andamento");
+  document.getElementById("abaHistorico").classList.toggle("active", aba === "historico");
+  renderizarPedidos();
+}
+
+function renderizarPedidos() {
+  const container = document.getElementById("listaPedidos");
+  container.innerHTML = "";
+  const pedidos = pedidosDaAba();
+
+  if (!pedidos.length) {
+    if (!todosPedidos.length) {
+      container.innerHTML = '<div class="empty-state"><div class="empty-icon">📭</div><p>Voce ainda nao fez pedidos.</p><a href="/pwa/catalogo.html" class="btn-plift">Fazer primeiro pedido</a></div>';
+    } else if (abaAtual === "andamento") {
+      container.innerHTML = '<div class="empty-state"><div class="empty-icon">✅</div><p>Voce nao tem pedidos em andamento.</p></div>';
+    } else {
+      container.innerHTML = '<div class="empty-state"><div class="empty-icon">🗂️</div><p>Nenhum pedido no historico ainda.</p></div>';
+    }
+    return;
+  }
+
+  for (const p of pedidos) {
+    const card = document.createElement("div");
+    card.className = "card";
+
+    let acoesHtml = "";
+    if (p.status === "PENDENTE") {
+      acoesHtml = `
+        <button class="btn btn-sm btn-outline-danger" onclick="cancelarPedido(${p.id})">Cancelar</button>
+      `;
+    } else if (p.status === "ENTREGUE") {
+      acoesHtml = `
+        <button class="btn btn-sm btn-outline-secondary" onclick="avaliarPedido(${p.id})">Avaliar</button>
+        <button class="btn btn-sm btn-primary" onclick="recomprar(${p.id})">Recomprar</button>
+      `;
+    }
+
+    let pagamentoHtml = "";
+    if (p.pagamento) {
+      const lbl = PAGAMENTO_LABELS[p.pagamento.status] || p.pagamento.status;
+      pagamentoHtml = `<div class="order-item-qty">Pagamento: ${lbl}</div>`;
+    }
+
+    card.innerHTML = `
+      <div class="card-body">
+        <div class="d-flex justify-content-between align-items-start mb-2">
+          <h5 class="card-title mb-0">#${p.codigo}</h5>
+          <span class="status-badge status-${p.status}">${STATUS_LABELS[p.status] || p.status}</span>
+        </div>
+        <div class="order-item" style="border:none;padding:0;">
+          <div>
+            <div class="order-item-name">${fmtCents(p.total_cents)} total</div>
+            <div class="order-item-qty">${p.tipo_consumo === "LOJA" ? "Consumo na loja" : "Entrega"} · ${p.forma_pagamento_prevista || "-"} · ${p.criado_em}</div>
+            ${pagamentoHtml}
+          </div>
+        </div>
+        ${acoesHtml ? `<div class="mt-2">${acoesHtml}</div>` : ""}
+      </div>
+    `;
+    container.appendChild(card);
+  }
+}
+
 async function carregarPedidos() {
   try {
     const dados = await listarMeusPedidos();
-    const container = document.getElementById("listaPedidos");
-    container.innerHTML = "";
-    if (!dados.pedidos || dados.pedidos.length === 0) {
-      container.innerHTML = '<div class="empty-state"><div class="empty-icon">📭</div><p>Voce ainda nao fez pedidos.</p><a href="/pwa/catalogo.html" class="btn-plift">Fazer primeiro pedido</a></div>';
-      return;
-    }
-    for (const p of dados.pedidos) {
-      const card = document.createElement("div");
-      card.className = "card";
-
-      let acoesHtml = "";
-      if (p.status === "PENDENTE") {
-        acoesHtml = `
-          <button class="btn btn-sm btn-outline-danger" onclick="cancelarPedido(${p.id})">Cancelar</button>
-        `;
-      } else if (p.status === "ENTREGUE") {
-        acoesHtml = `
-          <button class="btn btn-sm btn-outline-secondary" onclick="avaliarPedido(${p.id})">Avaliar</button>
-          <button class="btn btn-sm btn-primary" onclick="recomprar(${p.id})">Recomprar</button>
-        `;
-      }
-
-      let pagamentoHtml = "";
-      if (p.pagamento) {
-        const lbl = PAGAMENTO_LABELS[p.pagamento.status] || p.pagamento.status;
-        pagamentoHtml = `<div class="order-item-qty">Pagamento: ${lbl}</div>`;
-      }
-
-      card.innerHTML = `
-        <div class="card-body">
-          <div class="d-flex justify-content-between align-items-start mb-2">
-            <h5 class="card-title mb-0">#${p.codigo}</h5>
-            <span class="status-badge status-${p.status}">${STATUS_LABELS[p.status] || p.status}</span>
-          </div>
-          <div class="order-item" style="border:none;padding:0;">
-            <div>
-              <div class="order-item-name">${fmtCents(p.total_cents)} total</div>
-              <div class="order-item-qty">${p.tipo_consumo === "LOJA" ? "Consumo na loja" : "Entrega"} · ${p.forma_pagamento_prevista || "-"} · ${p.criado_em}</div>
-              ${pagamentoHtml}
-            </div>
-          </div>
-          ${acoesHtml ? `<div class="mt-2">${acoesHtml}</div>` : ""}
-        </div>
-      `;
-      container.appendChild(card);
-    }
+    todosPedidos = Array.isArray(dados.pedidos) ? dados.pedidos : [];
+    atualizarRotulosAbas();
+    renderizarPedidos();
   } catch (err) {
     document.getElementById("listaPedidos").innerHTML = '<div class="alert alert-danger">Nao foi possivel carregar os pedidos.</div>';
   }
@@ -181,6 +248,9 @@ async function recompraPedido(pedidoId) {
   if (!resp.ok) throw new Error(data.erro || "Falha ao recomprar");
   return data;
 }
+
+document.getElementById("abaAndamento").addEventListener("click", () => definirAba("andamento"));
+document.getElementById("abaHistorico").addEventListener("click", () => definirAba("historico"));
 
 carregarPedidos();
 </script>

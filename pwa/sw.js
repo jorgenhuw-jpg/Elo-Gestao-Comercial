@@ -1,4 +1,4 @@
-const CACHE_NAME = "plift-pwa-v15";
+const CACHE_NAME = "plift-pwa-v16";
 const OFFLINE_URL = "/pwa/offline.html";
 
 // Arquivos essenciais para funcionar offline (shell do aplicativo)
@@ -10,6 +10,7 @@ const SHELL_FILES = [
   "/pwa/catalogo.html",
   "/pwa/carrinho.html",
   "/pwa/pedido.html",
+  "/pwa/pagamento-sucesso.html",
   "/pwa/meus-pedidos.html",
   "/pwa/perfil.html",
   "/pwa/completar-cadastro.html",
