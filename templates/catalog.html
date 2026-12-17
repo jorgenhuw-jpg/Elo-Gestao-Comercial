@@ -26,7 +26,7 @@
 			<div class="col-md-2">
 				<label class="form-label">Foto do produto</label>
 				<input class="form-control" type="file" name="image" accept="image/jpeg,image/png,image/webp">
-				{% if editing and editing.image_url %}<a href="{{ editing.image_url }}" target="_blank" rel="noopener"><img src="{{ editing.image_url }}" alt="Foto atual" class="mt-1" style="max-height:56px; border-radius:8px;"></a>{% endif %}
+				{% if editing and editing.image_url %}<a href="{{ editing.image_url }}" target="_blank" rel="noopener"><img src="{{ editing.image_url }}" alt="Foto atual" class="mt-1 product-thumb product-thumb-form"></a>{% endif %}
 			</div>
 			{% else %}
 			<div class="col-md-4"><label class="form-label">Nome *</label><input class="form-control" name="name" required maxlength="160" value="{{ editing.name if editing else '' }}"></div>
@@ -113,7 +113,7 @@
 				{% for item in items %}
 				<tr>
 					{% if endpoint == 'catalog.products' %}
-					<td>{% if item.image_url %}<img src="{{ item.image_url }}" alt="Foto de {{ item.name }}" style="max-height:48px; border-radius:8px;">{% else %}—{% endif %}</td>
+					<td>{% if item.image_url %}<img src="{{ item.image_url }}" alt="Foto de {{ item.name }}" class="product-thumb" loading="lazy" decoding="async">{% else %}-{% endif %}</td>
 					<td>{{ item.sku or '—' }}</td>
 					<td class="fw-semibold">{{ item.name }}</td>
 					<td>{{ item.category or '—' }}</td>
@@ -174,7 +174,7 @@
 			<tbody>
 				{% for item in inactive_items %}
 				<tr>
-					<td>{% if item.image_url %}<img src="{{ item.image_url }}" alt="Foto de {{ item.name }}" style="max-height:48px; border-radius:8px;">{% else %}—{% endif %}</td>
+					<td>{% if item.image_url %}<img src="{{ item.image_url }}" alt="Foto de {{ item.name }}" class="product-thumb" loading="lazy" decoding="async">{% else %}-{% endif %}</td>
 					<td>{{ item.sku or '—' }}</td>
 					<td class="fw-semibold">{{ item.name }}</td>
 					<td>{{ item.category or '—' }}</td>

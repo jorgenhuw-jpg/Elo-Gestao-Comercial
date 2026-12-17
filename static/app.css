@@ -1813,6 +1813,26 @@ body.public-body {
   }
 }
 
+/* Miniaturas fixas das fotos de produtos (Produtos e Estoque) */
+.product-thumb {
+  width: 48px;
+  height: 48px;
+  flex: 0 0 48px;
+  display: inline-block;
+  object-fit: cover;
+  object-position: center;
+  border-radius: 8px;
+  border: 1px solid #293135;
+  background: #191f21;
+  vertical-align: middle;
+}
+.product-thumb-form {
+  width: 64px;
+  height: 64px;
+  flex-basis: 64px;
+}
+.product-thumb:hover { border-color: #ff6338; }
+
 @page { margin: 12mm; }
 @media print {
   html, body, .workspace-layout, .workspace-content, .workspace-main {
