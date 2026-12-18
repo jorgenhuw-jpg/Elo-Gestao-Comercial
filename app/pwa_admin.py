@@ -2,7 +2,7 @@
 
 Permite ao ADMIN, ADMIN_LOJA e LOJA:
 - listar pedidos pendentes e aceitos
-- aceitar, recusar, marcar como pronto, entregar ou cancelar um pedido
+- aceitar, recusar, marcar em preparo, finalizar, entregar ou cancelar um pedido
 - converter um pedido online em venda no PDV
 """
 import json
@@ -131,6 +131,42 @@ def aceitar_pedido(pedido_id):
         db.rollback()
         current_app.logger.exception("Falha ao aceitar pedido PWA.")
         flash("Não foi possível aceitar o pedido. Tente novamente.", "danger")
+    finally:
+        db.close()
+    return redirect(url_for("pwa_admin.pedidos_online"))
+
+
+@pwa_admin_bp.post("/pedidos/<int:pedido_id>/preparo")
+@roles_required("ADMIN", "ADMIN_LOJA", "LOJA")
+def preparo_pedido(pedido_id):
+    """Marca um pedido aceito como em preparo."""
+    empresa_id = _company_of_actor()
+    if not empresa_id:
+        abort(403)
+    db = _tenant_conn(empresa_id)
+    try:
+        db.execute("BEGIN IMMEDIATE")
+        pedido = db.execute(
+            "SELECT id, status, cliente_id FROM pedidos_pwa WHERE id=?", (pedido_id,)
+        ).fetchone()
+        if not pedido:
+            db.rollback()
+            abort(404)
+        if pedido["status"] != "ACEITO":
+            db.rollback()
+            flash("O pedido precisa estar aceito para entrar em preparo.", "warning")
+            return redirect(url_for("pwa_admin.pedidos_online"))
+        db.execute(
+            "UPDATE pedidos_pwa SET status='EM_PREPARACAO', atualizado_em=? WHERE id=?",
+            (datetime.now().strftime("%Y-%m-%d %H:%M:%S"), pedido_id))
+        db.commit()
+        write_audit(session["user"]["id"], empresa_id, "PDV_PEDIDO_ONLINE_EM_PREPARO",
+                    f"pedido={pedido_id}; cliente={pedido['cliente_id']}")
+        flash("Pedido em preparo.", "success")
+    except Exception:
+        db.rollback()
+        current_app.logger.exception("Falha ao marcar pedido PWA em preparo.")
+        flash("Não foi possível atualizar o pedido. Tente novamente.", "danger")
     finally:
         db.close()
     return redirect(url_for("pwa_admin.pedidos_online"))

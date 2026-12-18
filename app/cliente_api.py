@@ -799,7 +799,8 @@ def listar_pedidos():
     try:
         rows = db.execute(
             "SELECT id, codigo, status, total_cents, forma_pagamento_prevista,"
-            " tipo_consumo, criado_em FROM pedidos_pwa WHERE cliente_id=? ORDER BY criado_em DESC",
+            " tipo_consumo, criado_em, atualizado_em FROM pedidos_pwa "
+            "WHERE cliente_id=? ORDER BY criado_em DESC",
             (customer_id,),
         ).fetchall()
     finally:
@@ -809,7 +810,8 @@ def listar_pedidos():
          "total_cents": r["total_cents"],
          "forma_pagamento_prevista": r["forma_pagamento_prevista"],
          "tipo_consumo": r["tipo_consumo"] or "ENTREGA",
-         "criado_em": r["criado_em"]} for r in rows
+         "criado_em": r["criado_em"],
+          "atualizado_em": r["atualizado_em"] or r["criado_em"]} for r in rows
     ]})
 
 

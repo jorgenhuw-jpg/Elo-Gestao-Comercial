@@ -2487,7 +2487,21 @@ class SecurityTests(unittest.TestCase):
         self.assertEqual(
             self.post(f"/pwa/pedidos/{pedido_id}/aceitar", data={}).status_code, 302)
         self.assertEqual(
+            self.tenant_row("SELECT status FROM pedidos_pwa WHERE id=?", (pedido_id,))["status"],
+            "ACEITO",
+        )
+        self.assertEqual(
+            self.post(f"/pwa/pedidos/{pedido_id}/preparo", data={}).status_code, 302)
+        self.assertEqual(
+            self.tenant_row("SELECT status FROM pedidos_pwa WHERE id=?", (pedido_id,))["status"],
+            "EM_PREPARACAO",
+        )
+        self.assertEqual(
             self.post(f"/pwa/pedidos/{pedido_id}/pronto", data={}).status_code, 302)
+        self.assertEqual(
+            self.tenant_row("SELECT status FROM pedidos_pwa WHERE id=?", (pedido_id,))["status"],
+            "PRONTO",
+        )
         self.assertEqual(
             self.post(f"/pwa/pedidos/{pedido_id}/entregar", data={}).status_code, 302)
         self.assertEqual(

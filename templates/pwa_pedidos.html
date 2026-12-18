@@ -5,7 +5,7 @@
     <div>
         <div class="eyebrow">PEDIDOS ONLINE</div>
         <h1>Pedidos pelo app do cliente</h1>
-        <p>Pedidos feitos através do PWA da loja. Aceite, prepare e entregue ou converta em venda no PDV.</p>
+        <p>Pedidos feitos através do PWA da loja. Aceite, coloque em preparo, finalize e entregue.</p>
     </div>
     <a class="btn btn-primary" href="{{ url_for('pwa_admin.pedidos_online') }}">Atualizar</a>
 </div>
@@ -33,7 +33,14 @@
                             'secondary' if p.status == 'PRONTO' else
                             'success' if p.status == 'ENTREGUE' else
                             'danger'
-                        }}">{{ p.status }}</span>
+                        }}">{{
+                            'Recebido' if p.status == 'PENDENTE' else
+                            'Pedido Aceito' if p.status == 'ACEITO' else
+                            'Em preparo' if p.status == 'EM_PREPARACAO' else
+                            'Finalizado' if p.status == 'PRONTO' else
+                            'Entregue' if p.status == 'ENTREGUE' else
+                            'Cancelado'
+                        }}</span>
                     </td>
                     <td>{{ fmt(p.total_cents) }}</td>
                     <td>{{ p.forma_pagamento_prevista or '—' }}</td>
@@ -51,9 +58,9 @@
                                 <button class="btn btn-sm btn-danger">Recusar</button>
                             </form>
                             {% elif p.status == 'ACEITO' %}
-                            <form method="post" action="{{ url_for('pwa_admin.pronto_pedido', pedido_id=p.id) }}">
+                            <form method="post" action="{{ url_for('pwa_admin.preparo_pedido', pedido_id=p.id) }}">
                                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                                <button class="btn btn-sm btn-primary" title="Marcar como pronto">Pronto</button>
+                                <button class="btn btn-sm btn-primary" title="Marcar como em preparo">Em preparo</button>
                             </form>
                             <form method="post" action="{{ url_for('pwa_admin.cancelar_pedido', pedido_id=p.id) }}" onsubmit="return confirm('Tem certeza que deseja cancelar este pedido?')">
                                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
@@ -63,7 +70,7 @@
                             {% elif p.status == 'EM_PREPARACAO' %}
                             <form method="post" action="{{ url_for('pwa_admin.pronto_pedido', pedido_id=p.id) }}">
                                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                                <button class="btn btn-sm btn-primary" title="Marcar como pronto">Pronto</button>
+                                <button class="btn btn-sm btn-primary" title="Marcar como finalizado">Finalizado</button>
                             </form>
                             <form method="post" action="{{ url_for('pwa_admin.cancelar_pedido', pedido_id=p.id) }}" onsubmit="return confirm('Tem certeza que deseja cancelar este pedido?')">
                                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
