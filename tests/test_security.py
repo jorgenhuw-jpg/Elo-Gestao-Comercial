@@ -2459,6 +2459,49 @@ class SecurityTests(unittest.TestCase):
             "CANCELADO",
         )
 
+    def test_pwa_cliente_ve_status_atualizado_ate_entrega(self):
+        """O status gravado pela loja aparece na listagem do cliente."""
+        self.assertEqual(self._google_login().status_code, 200)
+        key = self._db_key(self.company)
+        self.master_change(
+            "UPDATE companies SET pwa_pedidos_ativo=1 WHERE id=?", (self.company,))
+        self.assertEqual(
+            self.client.post("/api/cliente/empresa", json={"db_key": key}).status_code, 200)
+        self.assertEqual(self.client.put("/api/cliente/perfil", json={
+            "cpf_cnpj": "123.456.789-01",
+            "telefone": "(11) 99999-8888",
+            "endereco_entrega": "Rua A, 123 - Centro",
+        }).status_code, 200)
+
+        pedido = self.client.post("/api/cliente/pedidos", json={
+            "itens": [{"produto_id": 1, "qty": 1}],
+            "forma_pagamento_prevista": "PIX",
+            "tipo_consumo": "LOJA",
+            "cliente_nome": "Cliente Link",
+        })
+        self.assertEqual(pedido.status_code, 201)
+        pedido_id = pedido.get_json()["pedido"]["id"]
+
+        self.login()
+        self.client.get("/pwa/pedidos")
+        self.assertEqual(
+            self.post(f"/pwa/pedidos/{pedido_id}/aceitar", data={}).status_code, 302)
+        self.assertEqual(
+            self.post(f"/pwa/pedidos/{pedido_id}/pronto", data={}).status_code, 302)
+        self.assertEqual(
+            self.post(f"/pwa/pedidos/{pedido_id}/entregar", data={}).status_code, 302)
+        self.assertEqual(
+            self.tenant_row("SELECT status FROM pedidos_pwa WHERE id=?", (pedido_id,))["status"],
+            "ENTREGUE",
+        )
+
+        self.assertEqual(self._google_login().status_code, 200)
+        lista = self.client.get("/api/cliente/pedidos")
+        self.assertEqual(lista.status_code, 200)
+        self.assertEqual(lista.get_json()["pedidos"][0]["status"], "ENTREGUE")
+        detalhe = self.client.get(f"/api/cliente/pedidos/{pedido_id}")
+        self.assertEqual(detalhe.get_json()["pedido"]["status"], "ENTREGUE")
+
     def test_customer_store_binding_requires_login_and_enabled_store(self):
         key = self._db_key(self.other_company)
         anonymous = self.client.post("/api/cliente/empresa", json={"db_key": key})
