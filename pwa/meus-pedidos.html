@@ -5,7 +5,7 @@
 <title>Meus pedidos · Plift Sys</title>
 <link rel="manifest" href="/pwa/manifest.json">
 <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-sRIl4kxILFvY47J16cr9ZwB07vP4J8+LH7qKQnuqkuIAvNWLzeN8tE5YBujZqJLB" crossorigin="anonymous">
-<link href="/pwa/css/design.css?v=20261216d" rel="stylesheet">
+<link href="/pwa/css/design.css?v=20261218a" rel="stylesheet">
 <style>
   .pedidos-tabs { display: flex; gap: 0.5rem; margin-bottom: 1rem; }
   .pedidos-tabs button {
@@ -52,9 +52,9 @@
   </nav>
 </div>
 
-<script src="/pwa/js/api.js?v=20261216d"></script>
-<script src="/pwa/js/auth.js?v=20261216d"></script>
-<script src="/pwa/js/app.js?v=20261216d"></script>
+<script src="/pwa/js/api.js?v=20261218a"></script>
+<script src="/pwa/js/auth.js?v=20261218a"></script>
+<script src="/pwa/js/app.js?v=20261218a"></script>
 <script>
 const cliente = obterCliente();
 if (!cliente) {
@@ -68,6 +68,7 @@ const STATUS_LABELS = {
   EM_PREPARACAO: "Em preparacao",
   PRONTO: "Pronto",
   ENTREGUE: "Entregue",
+  CANCELADO: "Cancelado",
   CANCELLED: "Cancelado",
 };
 
@@ -129,6 +130,7 @@ function renderizarPedidos() {
     let acoesHtml = "";
     if (p.status === "PENDENTE") {
       acoesHtml = `
+        <button class="btn btn-sm btn-outline-primary" onclick="alterarPedido(${p.id})">Alterar</button>
         <button class="btn btn-sm btn-outline-danger" onclick="cancelarPedido(${p.id})">Cancelar</button>
       `;
     } else if (p.status === "ENTREGUE") {
@@ -212,16 +214,48 @@ async function recomprar(pedidoId) {
   }
 }
 
+async function alterarPedido(pedidoId) {
+  try {
+    const dados = await obterPedido(pedidoId);
+    const pedido = dados.pedido;
+    if (!pedido || pedido.status !== "PENDENTE") {
+      mostrarAlerta("alerta", "warning", "Este pedido não pode mais ser alterado. Fale com a loja.");
+      await carregarPedidos();
+      return;
+    }
+    limparCarrinho();
+    for (const i of pedido.itens || []) {
+      adicionarAoCarrinho(
+        { id: i.produto_id, nome: i.produto, preco_cents: i.preco_unitario_cents },
+        i.qty,
+        (i.opcoes || []).map((o) => ({ id: o.id, nome: o.nome || "", grupo: o.grupo || "" }))
+      );
+    }
+    salvarEdicaoPedido({
+      pedidoId: pedido.id,
+      codigo: pedido.codigo,
+      tipo_consumo: pedido.tipo_consumo || "ENTREGA",
+      forma_pagamento_prevista: pedido.forma_pagamento_prevista || "PIX",
+      observacoes: pedido.observacoes || "",
+      cliente_nome: pedido.cliente_nome || "",
+      cliente_telefone: pedido.cliente_telefone || "",
+      endereco_entrega: pedido.endereco_entrega || "",
+    });
+    window.location.href = "/pwa/carrinho.html";
+  } catch (err) {
+    mostrarAlerta("alerta", "danger", err.message || "Não foi possível abrir o pedido para edição.");
+  }
+}
+
 async function cancelarPedido(pedidoId) {
   if (!confirm("Deseja cancelar este pedido?")) return;
-  // O cancelamento pelo cliente so e permitido se o pedido ainda esta PENDENTE
-  // (a empresa tambem pode cancelar pelo lado administrativo)
   try {
-    // Não há endpoint de cancelamento pelo cliente na API ainda,
-    // mas podemos deixar preparado ou usar o endpoint da empresa via admin
-    mostrarAlerta("alerta", "info", "Entre em contato com a loja para cancelar.");
+    await cancelarPedidoCliente(pedidoId);
+    mostrarAlerta("alerta", "success", "Pedido cancelado.");
+    limparEdicaoPedido();
+    await carregarPedidos();
   } catch (err) {
-    mostrarAlerta("alerta", "danger", "Nao foi possivel cancelar.");
+    mostrarAlerta("alerta", "danger", err.message || "Nao foi possivel cancelar o pedido.");
   }
 }
 

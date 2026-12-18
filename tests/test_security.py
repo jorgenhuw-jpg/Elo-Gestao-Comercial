@@ -2361,6 +2361,104 @@ class SecurityTests(unittest.TestCase):
             recompra["itens"][0]["opcoes"][0]["id"], opcao_id
         )
 
+    def test_cliente_so_altera_e_cancela_pedido_pendente(self):
+        """Cliente só mexe em pedido pendente; loja cancela pedidos já aceitos."""
+        self.assertEqual(self._google_login().status_code, 200)
+        key = self._db_key(self.company)
+        self.master_change(
+            "UPDATE companies SET pwa_pedidos_ativo=1 WHERE id=?", (self.company,))
+        self.assertEqual(
+            self.client.post("/api/cliente/empresa", json={"db_key": key}).status_code, 200)
+        self.assertEqual(self.client.put("/api/cliente/perfil", json={
+            "cpf_cnpj": "123.456.789-01",
+            "telefone": "(11) 99999-8888",
+            "endereco_entrega": "Rua A, 123 - Centro",
+        }).status_code, 200)
+
+        pedido = self.client.post("/api/cliente/pedidos", json={
+            "itens": [{"produto_id": 1, "qty": 1}],
+            "forma_pagamento_prevista": "PIX",
+        })
+        self.assertEqual(pedido.status_code, 201)
+        pedido_id = pedido.get_json()["pedido"]["id"]
+
+        # Enquanto está PENDENTE o cliente pode alterar e cancelar.
+        alterado = self.client.put(f"/api/cliente/pedidos/{pedido_id}", json={
+            "itens": [{"produto_id": 1, "qty": 2}],
+            "forma_pagamento_prevista": "DINHEIRO",
+            "observacoes": "Troco para 50",
+            "tipo_consumo": "ENTREGA",
+            "cliente_nome": "Cliente Link",
+            "cliente_telefone": "(11) 99999-8888",
+            "endereco_entrega": "Rua A, 123 - Centro",
+        })
+        self.assertEqual(alterado.status_code, 200)
+        self.assertTrue(alterado.get_json()["ok"])
+        self.assertEqual(
+            self.tenant_row(
+                "SELECT total_cents, qty FROM pedidos_pwa p "
+                "JOIN itens_pedido_pwa i ON i.pedido_id=p.id WHERE p.id=?",
+                (pedido_id,),
+            )["total_cents"], 2000)
+
+        # Após aceite da loja, o cliente não pode mais mexer no pedido.
+        self.login()
+        self.client.get("/pwa/pedidos")
+        self.assertEqual(
+            self.post(f"/pwa/pedidos/{pedido_id}/aceitar", data={"motivo": ""}).status_code,
+            302,
+        )
+        self.assertEqual(
+            self.tenant_row("SELECT status FROM pedidos_pwa WHERE id=?", (pedido_id,))["status"],
+            "ACEITO",
+        )
+        # Volta a sessão do cliente para verificar a regra de bloqueio.
+        self.assertEqual(self._google_login().status_code, 200)
+        bloqueado = self.client.put(f"/api/cliente/pedidos/{pedido_id}", json={
+            "itens": [{"produto_id": 1, "qty": 1}],
+            "forma_pagamento_prevista": "PIX",
+        })
+        self.assertEqual(bloqueado.status_code, 400)
+        self.assertIn("não aceitos", bloqueado.get_json()["erro"].lower())
+
+        # A loja pode cancelar pedido aceito; o cliente não pode.
+        cancelado_cliente = self.client.post(f"/api/cliente/pedidos/{pedido_id}/cancelar")
+        self.assertEqual(cancelado_cliente.status_code, 400)
+        self.login()
+        self.client.get("/pwa/pedidos")
+        self.assertEqual(
+            self.post(f"/pwa/pedidos/{pedido_id}/cancelar",
+                      data={"motivo": "Cliente desistiu"}).status_code, 302)
+        self.assertEqual(
+            self.tenant_row("SELECT status FROM pedidos_pwa WHERE id=?", (pedido_id,))["status"],
+            "CANCELADO",
+        )
+
+        # Pedido ainda pendente: a loja recusa (não cancela) e o cliente cancela.
+        self.assertEqual(self._google_login().status_code, 200)
+        pendente = self.client.post("/api/cliente/pedidos", json={
+            "itens": [{"produto_id": 1, "qty": 1}],
+            "forma_pagamento_prevista": "PIX",
+        })
+        self.assertEqual(pendente.status_code, 201)
+        pendente_id = pendente.get_json()["pedido"]["id"]
+        # O login da loja troca a sessão; refazemos o login da loja para
+        # verificar que, pendente, apenas o cliente pode cancelar pelo app.
+        self.login()
+        self.client.get("/pwa/pedidos")
+        self.post(f"/pwa/pedidos/{pendente_id}/cancelar", data={"motivo": "Teste"})
+        self.assertEqual(
+            self.tenant_row("SELECT status FROM pedidos_pwa WHERE id=?", (pendente_id,))["status"],
+            "PENDENTE",
+        )
+        self.assertEqual(self._google_login().status_code, 200)
+        cancelado = self.client.post(f"/api/cliente/pedidos/{pendente_id}/cancelar")
+        self.assertEqual(cancelado.status_code, 200)
+        self.assertEqual(
+            self.tenant_row("SELECT status FROM pedidos_pwa WHERE id=?", (pendente_id,))["status"],
+            "CANCELADO",
+        )
+
     def test_customer_store_binding_requires_login_and_enabled_store(self):
         key = self._db_key(self.other_company)
         anonymous = self.client.post("/api/cliente/empresa", json={"db_key": key})

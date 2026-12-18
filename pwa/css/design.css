@@ -282,7 +282,7 @@ a.btn-plift:hover {
 .status-EM_PREPARACAO { background: rgba(255, 99, 56, 0.2); color: #ffb199; }
 .status-PRONTO { background: rgba(25, 135, 84, 0.2); color: #6ee7b7; }
 .status-ENTREGUE { background: rgba(13, 202, 240, 0.2); color: #7fe9ff; }
-.status-CANCELLED { background: rgba(160, 168, 169, 0.2); color: #a0a8a9; }
+.status-CANCELLED, .status-CANCELADO { background: rgba(160, 168, 169, 0.2); color: #a0a8a9; }
 
 /* Itens de pedido */
 .order-item {

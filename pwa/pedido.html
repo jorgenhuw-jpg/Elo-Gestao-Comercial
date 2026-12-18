@@ -5,7 +5,7 @@
 <title>Finalizar pedido · Plift Sys</title>
 <link rel="manifest" href="/pwa/manifest.json">
 <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-sRIl4kxILFvY47J16cr9ZwB07vP4J8+LH7qKQnuqkuIAvNWLzeN8tE5YBujZqJLB" crossorigin="anonymous">
-<link href="/pwa/css/design.css?v=20261216d" rel="stylesheet">
+<link href="/pwa/css/design.css?v=20261218a" rel="stylesheet">
 </head>
 <body>
 <div class="bg-circuit"></div>
@@ -86,9 +86,9 @@
   </nav>
 </div>
 
-<script src="/pwa/js/api.js?v=20261216d"></script>
-<script src="/pwa/js/auth.js?v=20261216d"></script>
-<script src="/pwa/js/app.js?v=20261216d"></script>
+<script src="/pwa/js/api.js?v=20261218a"></script>
+<script src="/pwa/js/auth.js?v=20261218a"></script>
+<script src="/pwa/js/app.js?v=20261218a"></script>
 <script>
 const cliente = obterCliente();
 if (!cliente) {
@@ -101,6 +101,7 @@ const descontoCupom = parseInt(localStorage.getItem("plift_desconto_cupom") || "
 const tipoCupom = localStorage.getItem("plift_tipo_cupom") || "DESCONTO";
 const codigoCupom = localStorage.getItem("plift_codigo_cupom") || "";
 
+const edicao = obterEdicaoPedido();
 const campoTipoConsumo = document.getElementById("tipoConsumo");
 const campoNome = document.getElementById("nomeCliente");
 const campoEndereco = document.getElementById("enderecoEntrega");
@@ -108,9 +109,16 @@ const campoTelefone = document.getElementById("telefoneCliente");
 const camposEntrega = document.getElementById("camposEntrega");
 const tituloDadosCliente = document.getElementById("tituloDadosCliente");
 
-campoNome.value = cliente.nome || "";
-campoEndereco.value = cliente.endereco_entrega || "";
-campoTelefone.value = cliente.telefone || "";
+campoNome.value = (edicao && edicao.cliente_nome) || cliente.nome || "";
+campoEndereco.value = (edicao && edicao.endereco_entrega) || cliente.endereco_entrega || "";
+campoTelefone.value = (edicao && edicao.cliente_telefone) || cliente.telefone || "";
+campoTipoConsumo.value = (edicao && edicao.tipo_consumo) || "ENTREGA";
+document.getElementById("formaPagamento").value = (edicao && edicao.forma_pagamento_prevista) || "PIX";
+document.getElementById("observacoes").value = (edicao && edicao.observacoes) || "";
+if (edicao && edicao.codigo) {
+  document.getElementById("btnConfirmar").textContent = "Salvar alteração";
+  mostrarAlerta("alerta", "info", `Você está alterando o pedido #${escapeHtml(edicao.codigo)}. A alteração só é permitida enquanto ele estiver aguardando aceite da loja.`);
+}
 
 function atualizarCamposConsumo() {
   const entrega = campoTipoConsumo.value === "ENTREGA";
@@ -184,21 +192,40 @@ document.getElementById("btnConfirmar").addEventListener("click", async () => {
   btn.textContent = "Processando...";
 
   try {
-    const dados = await criarPedido(itensCarrinhoParaAPI(), forma, endereco, obs, codigoCupom, desconto, {
-      tipoConsumo, nome, telefone
-    });
+    let dados;
+    if (edicao && edicao.pedidoId) {
+      dados = await atualizarPedidoCliente(edicao.pedidoId, {
+        itens: itensCarrinhoParaAPI(),
+        forma_pagamento_prevista: forma,
+        endereco_entrega: endereco,
+        observacoes: obs,
+        cupom_codigo: codigoCupom,
+        cupom_desconto_cents: desconto,
+        tipo_consumo: tipoConsumo,
+        cliente_nome: nome,
+        cliente_telefone: telefone,
+      });
+    } else {
+      dados = await criarPedido(itensCarrinhoParaAPI(), forma, endereco, obs, codigoCupom, desconto, {
+        tipoConsumo, nome, telefone
+      });
+    }
     limparCarrinho();
+    limparEdicaoPedido();
     localStorage.removeItem("plift_desconto_cupom");
     localStorage.removeItem("plift_tipo_cupom");
     localStorage.removeItem("plift_codigo_cupom");
-    mostrarAlerta("alerta", "success", `Pedido ${dados.pedido.codigo} criado com sucesso!`);
+    const msg = edicao && edicao.pedidoId
+      ? `Pedido #${edicao.codigo} alterado com sucesso!`
+      : `Pedido ${dados.pedido.codigo} criado com sucesso!`;
+    mostrarAlerta("alerta", "success", msg);
     setTimeout(() => {
       window.location.href = "/pwa/meus-pedidos.html";
     }, 1500);
   } catch (err) {
-    mostrarAlerta("alerta", "danger", err.message || "Falha ao criar pedido.");
+    mostrarAlerta("alerta", "danger", err.message || "Falha ao salvar pedido.");
     btn.disabled = false;
-    btn.textContent = "Confirmar pedido";
+    btn.textContent = edicao && edicao.pedidoId ? "Salvar alteração" : "Confirmar pedido";
   }
 });
 </script>

@@ -660,6 +660,34 @@ def produtos():
     return jsonify({"ok": True, "produtos": resultado})
 
 
+def _montar_linhas_pedido(db, itens):
+    if not itens or not isinstance(itens, list):
+        raise ValueError("Informe ao menos um item.")
+    linhas = []
+    total_cents = 0
+    for item in itens:
+        produto_id = int(item["produto_id"])
+        qty = int(item["qty"])
+        if qty <= 0:
+            raise ValueError("Quantidade invalida.")
+        produto = db.execute(
+            "SELECT id, name, price_cents, stock FROM products "
+            "WHERE id=? AND active=1", (produto_id,)).fetchone()
+        if not produto:
+            raise ValueError(f"Produto {produto_id} nao encontrado.")
+        if produto["stock"] < qty:
+            raise ValueError(f"Estoque insuficiente para {produto['name']}.")
+        opcoes = _validar_opcoes(db, produto_id, item.get("opcoes"))
+        line_total = produto["price_cents"] * qty
+        total_cents += line_total
+        linhas.append((produto_id, produto["name"], qty,
+                       produto["price_cents"], line_total,
+                       json.dumps(opcoes, ensure_ascii=False)))
+    if total_cents <= 0:
+        raise ValueError("O total do pedido deve ser maior que zero.")
+    return linhas, total_cents
+
+
 @cliente_api_bp.route("/pedidos", methods=["POST"])
 def criar_pedido():
     """Cria um novo pedido do cliente via PWA."""
@@ -707,34 +735,17 @@ def criar_pedido():
     if tipo_consumo == "ENTREGA" and not endereco:
         return jsonify({"ok": False, "erro": "Informe o endereço de entrega."}), 400
 
-    if not itens or not isinstance(itens, list):
-        return jsonify({"ok": False, "erro": "Informe ao menos um item."}), 400
     if forma_pagamento not in ("DINHEIRO", "PIX", "CARTAO", "DEBITO", "CREDITO"):
         return jsonify({"ok": False, "erro": "Forma de pagamento invalida."}), 400
 
     db = _get_tenant_conn(empresa_id)
     try:
         db.execute("BEGIN IMMEDIATE")
-        total_cents = 0
-        linhas = []
-        for item in itens:
-            produto_id = int(item["produto_id"])
-            qty = int(item["qty"])
-            if qty <= 0:
-                raise ValueError("Quantidade invalida.")
-            produto = db.execute(
-                "SELECT id, name, price_cents, stock FROM products "
-                "WHERE id=? AND active=1", (produto_id,)).fetchone()
-            if not produto:
-                raise ValueError(f"Produto {produto_id} nao encontrado.")
-            if produto["stock"] < qty:
-                raise ValueError(f"Estoque insuficiente para {produto['name']}.")
-            opcoes = _validar_opcoes(db, produto_id, item.get("opcoes"))
-            line_total = produto["price_cents"] * qty
-            total_cents += line_total
-            linhas.append((produto_id, produto["name"], qty,
-                           produto["price_cents"], line_total,
-                           json.dumps(opcoes, ensure_ascii=False)))
+        try:
+            linhas, total_cents = _montar_linhas_pedido(db, itens)
+        except ValueError as e:
+            db.rollback()
+            return jsonify({"ok": False, "erro": str(e)}), 400
 
         # Aplica desconto do cupom (se houver)
         if cupom_desconto_cents > 0:
@@ -818,7 +829,7 @@ def detalhe_pedido(pedido_id):
         if not pedido:
             abort(404, "Pedido nao encontrado.")
         itens = db.execute(
-            "SELECT produto_nome, qty, preco_unitario_cents, linha_total_cents, "
+            "SELECT produto_id, produto_nome, qty, preco_unitario_cents, linha_total_cents, "
             "opcoes_json FROM itens_pedido_pwa WHERE pedido_id=? ORDER BY id",
             (pedido_id,),
         ).fetchall()
@@ -835,7 +846,8 @@ def detalhe_pedido(pedido_id):
         "observacoes": pedido["observacoes"],
         "criado_em": pedido["criado_em"],
         "itens": [
-            {"produto": i["produto_nome"], "qty": i["qty"],
+            {"produto_id": i["produto_id"],
+             "produto": i["produto_nome"], "qty": i["qty"],
              "preco_unitario_cents": i["preco_unitario_cents"],
              "linha_total_cents": i["linha_total_cents"],
              "opcoes": _parse_opcoes(i["opcoes_json"])} for i in itens
@@ -945,6 +957,140 @@ def iniciar_pagamento(pedido_id):
         "external_id": created.get("external_id", ""),
         "pix": created.get("pix", ""),
     }})
+
+
+@cliente_api_bp.route("/pedidos/<int:pedido_id>/cancelar", methods=["POST"])
+def cancelar_pedido_cliente(pedido_id):
+    """Cliente cancela o próprio pedido enquanto ainda está pendente."""
+    customer_id = _require_client_login()
+    empresa_id = session.get("customer_empresa_id")
+    if not empresa_id:
+        abort(400, "Cliente sem empresa vinculada.")
+    db = _get_tenant_conn(empresa_id)
+    try:
+        db.execute("BEGIN IMMEDIATE")
+        pedido = db.execute(
+            "SELECT id, status FROM pedidos_pwa WHERE id=? AND cliente_id=?",
+            (pedido_id, customer_id),
+        ).fetchone()
+        if not pedido:
+            db.rollback()
+            abort(404, "Pedido nao encontrado.")
+        if pedido["status"] != "PENDENTE":
+            db.rollback()
+            return jsonify({
+                "ok": False,
+                "erro": "Apenas pedidos ainda não aceitos podem ser cancelados pelo app. Fale com a loja."
+            }), 400
+        db.execute(
+            "UPDATE pedidos_pwa SET status='CANCELADO', atualizado_em=? WHERE id=? AND status='PENDENTE'",
+            (datetime.now().strftime("%Y-%m-%d %H:%M:%S"), pedido_id),
+        )
+        db.commit()
+        write_audit(customer_id, empresa_id, "PWA_PEDIDO_CANCELADO_CLIENTE",
+                    f"pedido={pedido_id}")
+    except Exception:
+        db.rollback()
+        current_app.logger.exception("Falha ao cancelar pedido PWA pelo cliente.")
+        return jsonify({"ok": False, "erro": "Nao foi possivel cancelar o pedido."}), 500
+    finally:
+        db.close()
+    return jsonify({"ok": True})
+
+
+@cliente_api_bp.route("/pedidos/<int:pedido_id>", methods=["PUT"])
+def atualizar_pedido_cliente(pedido_id):
+    """Cliente altera o próprio pedido enquanto ainda está pendente."""
+    customer_id = _require_client_login()
+    empresa_id = session.get("customer_empresa_id")
+    if not empresa_id:
+        abort(400, "Cliente sem empresa vinculada.")
+
+    cliente_row = master_db().execute(
+        "SELECT nome, cpf_cnpj, telefone, endereco_entrega FROM clientes_pwa WHERE id=?",
+        (customer_id,),
+    ).fetchone()
+    if not cliente_row:
+        abort(401, "Necessario fazer login.")
+
+    data = request.get_json(silent=True) or {}
+    itens = data.get("itens", [])
+    forma_pagamento = str(data.get("forma_pagamento_prevista", "")).strip()
+    observacoes = str(data.get("observacoes", "")).strip()
+    cupom_codigo = str(data.get("cupom_codigo", "")).strip().upper()
+    cupom_desconto_cents = int(data.get("cupom_desconto_cents", 0) or 0)
+    tipo_consumo = str(data.get("tipo_consumo", "ENTREGA")).strip().upper()
+    if tipo_consumo not in ("LOJA", "ENTREGA"):
+        return jsonify({"ok": False, "erro": "Tipo de consumo invalido."}), 400
+    cliente_nome = str(data.get("cliente_nome", "")).strip() or (cliente_row["nome"] or "")
+    cliente_telefone = str(data.get("cliente_telefone", "")).strip() or (cliente_row["telefone"] or "")
+    endereco = str(data.get("endereco_entrega", "")).strip() if tipo_consumo == "ENTREGA" else ""
+    if tipo_consumo == "ENTREGA" and not endereco:
+        endereco = cliente_row["endereco_entrega"] or ""
+    if not cliente_nome:
+        return jsonify({"ok": False, "erro": "Informe o nome do cliente."}), 400
+    if tipo_consumo == "ENTREGA" and not cliente_telefone:
+        return jsonify({"ok": False, "erro": "Informe o telefone do cliente."}), 400
+    if tipo_consumo == "ENTREGA" and not endereco:
+        return jsonify({"ok": False, "erro": "Informe o endereço de entrega."}), 400
+    if forma_pagamento not in ("DINHEIRO", "PIX", "CARTAO", "DEBITO", "CREDITO"):
+        return jsonify({"ok": False, "erro": "Forma de pagamento invalida."}), 400
+
+    db = _get_tenant_conn(empresa_id)
+    try:
+        db.execute("BEGIN IMMEDIATE")
+        pedido = db.execute(
+            "SELECT id, status, codigo FROM pedidos_pwa WHERE id=? AND cliente_id=?",
+            (pedido_id, customer_id),
+        ).fetchone()
+        if not pedido:
+            db.rollback()
+            abort(404, "Pedido nao encontrado.")
+        if pedido["status"] != "PENDENTE":
+            db.rollback()
+            return jsonify({
+                "ok": False,
+                "erro": "Apenas pedidos ainda não aceitos podem ser alterados pelo app."
+            }), 400
+        try:
+            linhas, total_cents = _montar_linhas_pedido(db, itens)
+        except ValueError as e:
+            db.rollback()
+            return jsonify({"ok": False, "erro": str(e)}), 400
+        if cupom_desconto_cents > 0:
+            total_cents = max(0, total_cents - cupom_desconto_cents)
+        if total_cents <= 0:
+            db.rollback()
+            return jsonify({"ok": False, "erro": "O total do pedido deve ser maior que zero."}), 400
+
+        db.execute(
+            "UPDATE pedidos_pwa SET total_cents=?, forma_pagamento_prevista=?, "
+            "endereco_entrega=?, observacoes=?, tipo_consumo=?, cliente_nome=?, "
+            "cliente_telefone=?, atualizado_em=? WHERE id=? AND status='PENDENTE'",
+            (total_cents, forma_pagamento, endereco, observacoes, tipo_consumo,
+             cliente_nome, cliente_telefone,
+             datetime.now().strftime("%Y-%m-%d %H:%M:%S"), pedido_id),
+        )
+        db.execute("DELETE FROM itens_pedido_pwa WHERE pedido_id=?", (pedido_id,))
+        db.executemany(
+            "INSERT INTO itens_pedido_pwa(pedido_id, produto_id, produto_nome, qty,"
+            " preco_unitario_cents, linha_total_cents, opcoes_json) "
+            "VALUES(?,?,?,?,?,?,?)",
+            [(pedido_id, p[0], p[1], p[2], p[3], p[4], p[5]) for p in linhas],
+        )
+        db.commit()
+        write_audit(customer_id, empresa_id, "PWA_PEDIDO_ALTERADO_CLIENTE",
+                    f"pedido={pedido_id}; codigo={pedido['codigo']}; total={total_cents}")
+    except ValueError as e:
+        db.rollback()
+        return jsonify({"ok": False, "erro": str(e)}), 400
+    except Exception:
+        db.rollback()
+        current_app.logger.exception("Falha ao alterar pedido PWA pelo cliente.")
+        return jsonify({"ok": False, "erro": "Nao foi possivel alterar o pedido."}), 500
+    finally:
+        db.close()
+    return jsonify({"ok": True, "pedido": {"id": pedido_id, "status": "PENDENTE"}})
 
 
 @cliente_api_bp.route("/pedidos/<int:pedido_id>/status-pagamento", methods=["GET"])

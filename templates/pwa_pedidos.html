@@ -75,6 +75,11 @@
                                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                                 <button class="btn btn-sm btn-success" title="Entregar pedido">Entregar</button>
                             </form>
+                            <form method="post" action="{{ url_for('pwa_admin.cancelar_pedido', pedido_id=p.id) }}" onsubmit="return confirm('Tem certeza que deseja cancelar este pedido?')">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <input type="text" name="motivo" placeholder="Motivo" class="form-control form-control-sm d-inline-block" style="width: 110px;">
+                                <button class="btn btn-sm btn-danger">Cancelar</button>
+                            </form>
                             {% endif %}
                         </div>
                     </td>

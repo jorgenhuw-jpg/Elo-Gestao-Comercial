@@ -10,6 +10,7 @@ function fmtCents(cents) {
 
 // ----- Carrinho (localStorage) -----
 const CARRINHO_KEY = "plift_carrinho";
+const EDICAO_PEDIDO_KEY = "plift_pedido_em_edicao";
 
 function escapeHtml(valor) {
   return String(valor ?? "").replace(/[&<>"']/g, (char) => ({
@@ -130,6 +131,25 @@ function atualizarBadgeCarrinho() {
   botoesCarrinho.forEach((b) => {
     b.style.display = totalItens > 0 ? "block" : "none";
   });
+}
+
+// ----- Edição de pedido pendente -----
+function salvarEdicaoPedido(pedido) {
+  localStorage.setItem(EDICAO_PEDIDO_KEY, JSON.stringify(pedido));
+}
+
+function obterEdicaoPedido() {
+  const raw = localStorage.getItem(EDICAO_PEDIDO_KEY);
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw);
+  } catch (err) {
+    return null;
+  }
+}
+
+function limparEdicaoPedido() {
+  localStorage.removeItem(EDICAO_PEDIDO_KEY);
 }
 
 // ----- Utilitário de alerta -----

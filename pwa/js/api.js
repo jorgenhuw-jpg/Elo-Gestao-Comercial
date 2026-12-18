@@ -146,3 +146,16 @@ async function recompraPedido(pedidoId) {
     method: "POST",
   });
 }
+
+async function cancelarPedidoCliente(pedidoId) {
+  return apiRequest(`/pedidos/${encodeURIComponent(pedidoId)}/cancelar`, {
+    method: "POST",
+  });
+}
+
+async function atualizarPedidoCliente(pedidoId, payload) {
+  return apiRequest(`/pedidos/${encodeURIComponent(pedidoId)}`, {
+    method: "PUT",
+    body: JSON.stringify(payload),
+  });
+}

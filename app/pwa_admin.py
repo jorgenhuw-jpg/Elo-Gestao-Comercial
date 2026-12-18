@@ -161,7 +161,7 @@ def recusar_pedido(pedido_id):
             flash("Este pedido não está mais pendente.", "warning")
             return redirect(url_for("pwa_admin.pedidos_online"))
         db.execute(
-            "UPDATE pedidos_pwa SET status='CANCELLED', atualizado_em=? WHERE id=?",
+            "UPDATE pedidos_pwa SET status='CANCELADO', atualizado_em=? WHERE id=?",
             (datetime.now().strftime("%Y-%m-%d %H:%M:%S"), pedido_id))
         db.commit()
         write_audit(session["user"]["id"], empresa_id, "PDV_PEDIDO_ONLINE_RECUSADO",
@@ -268,12 +268,16 @@ def cancelar_pedido(pedido_id):
         if not pedido:
             db.rollback()
             abort(404)
-        if pedido["status"] in ("ENTREGUE", "CANCELLED"):
+        if pedido["status"] in ("ENTREGUE", "CANCELADO", "CANCELLED"):
             db.rollback()
             flash("Este pedido não pode ser cancelado.", "warning")
             return redirect(url_for("pwa_admin.pedidos_online"))
+        if pedido["status"] == "PENDENTE":
+            db.rollback()
+            flash("Pedidos ainda não aceitos devem ser recusados. O cliente pode cancelar pelo app.", "warning")
+            return redirect(url_for("pwa_admin.pedidos_online"))
         db.execute(
-            "UPDATE pedidos_pwa SET status='CANCELLED', atualizado_em=? WHERE id=?",
+            "UPDATE pedidos_pwa SET status='CANCELADO', atualizado_em=? WHERE id=?",
             (datetime.now().strftime("%Y-%m-%d %H:%M:%S"), pedido_id))
         db.commit()
         write_audit(session["user"]["id"], empresa_id, "PDV_PEDIDO_ONLINE_CANCELADO",
