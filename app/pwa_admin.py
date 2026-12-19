@@ -12,6 +12,7 @@ from flask import Blueprint, abort, current_app, flash, redirect, render_templat
     request, session, url_for
 from .db import master_db, tenant_path, _connect, write_audit
 from .security import roles_required
+from .services.documents import company_profile, seller_name
 
 pwa_admin_bp = Blueprint("pwa_admin", __name__, url_prefix="/pwa")
 
@@ -102,11 +103,10 @@ def pedidos_online():
 @pwa_admin_bp.post("/pedidos/<int:pedido_id>/aceitar")
 @roles_required("ADMIN", "ADMIN_LOJA", "LOJA")
 def aceitar_pedido(pedido_id):
-    """Aceita um pedido online pendente."""
+    """Aceita um pedido online pendente e abre a impressão para a cozinha."""
     empresa_id = _company_of_actor()
     if not empresa_id:
         abort(403)
-    motivo = request.form.get("motivo", "").strip()
     db = _tenant_conn(empresa_id)
     try:
         db.execute("BEGIN IMMEDIATE")
@@ -126,14 +126,15 @@ def aceitar_pedido(pedido_id):
         db.commit()
         write_audit(session["user"]["id"], empresa_id, "PDV_PEDIDO_ONLINE_ACEITO",
                     f"pedido={pedido_id}; cliente={pedido['cliente_id']}")
-        flash("Pedido aceito.", "success")
+        flash("Pedido aceito. Impressão aberta para a cozinha.", "success")
     except Exception:
         db.rollback()
         current_app.logger.exception("Falha ao aceitar pedido PWA.")
         flash("Não foi possível aceitar o pedido. Tente novamente.", "danger")
+        return redirect(url_for("pwa_admin.pedidos_online"))
     finally:
         db.close()
-    return redirect(url_for("pwa_admin.pedidos_online"))
+    return redirect(url_for("pwa_admin.imprimir_pedido", pedido_id=pedido_id, print=1))
 
 
 @pwa_admin_bp.post("/pedidos/<int:pedido_id>/preparo")
@@ -282,6 +283,66 @@ def entregar_pedido(pedido_id):
     finally:
         db.close()
     return redirect(url_for("pwa_admin.pedidos_online"))
+
+
+@pwa_admin_bp.get("/pedidos/<int:pedido_id>/imprimir")
+@roles_required("ADMIN", "ADMIN_LOJA", "LOJA")
+def imprimir_pedido(pedido_id):
+    """Exibe uma comanda de preparo do pedido online para impressão."""
+    empresa_id = _company_of_actor()
+    if not empresa_id:
+        abort(403)
+    db = _tenant_conn(empresa_id)
+    try:
+        pedido = db.execute(
+            "SELECT * FROM pedidos_pwa WHERE id=?", (pedido_id,)
+        ).fetchone()
+        if not pedido:
+            abort(404)
+        itens = db.execute(
+            "SELECT produto_nome, qty, opcoes_json FROM itens_pedido_pwa "
+            "WHERE pedido_id=? ORDER BY id",
+            (pedido_id,),
+        ).fetchall()
+    finally:
+        db.close()
+
+    cliente = master_db().execute(
+        "SELECT nome, email, telefone, endereco_entrega FROM clientes_pwa WHERE id=?",
+        (pedido["cliente_id"],),
+    ).fetchone()
+
+    linhas = []
+    for item in itens:
+        try:
+            opcoes = json.loads(item["opcoes_json"] or "[]")
+        except (TypeError, ValueError):
+            opcoes = []
+        if not isinstance(opcoes, list):
+            opcoes = []
+        linhas.append({
+            "nome": item["produto_nome"],
+            "qty": item["qty"],
+            "opcoes": [
+                o.get("nome") for o in opcoes
+                if isinstance(o, dict) and o.get("nome")
+            ],
+        })
+
+    pedido_ctx = dict(pedido)
+    pedido_ctx["cliente_nome"] = pedido_ctx.get("cliente_nome") or (cliente["nome"] if cliente else "—")
+    pedido_ctx["cliente_email"] = cliente["email"] if cliente else ""
+    pedido_ctx["cliente_telefone"] = pedido_ctx.get("cliente_telefone") or (cliente["telefone"] if cliente else "")
+    pedido_ctx["endereco_entrega"] = pedido_ctx.get("endereco_entrega") or (cliente["endereco_entrega"] if cliente else "")
+    pedido_ctx["consumo_label"] = "Consumo na loja" if pedido_ctx.get("tipo_consumo") == "LOJA" else "Entrega"
+
+    return render_template(
+        "pwa_pedido_print.html",
+        pedido=pedido_ctx,
+        itens=linhas,
+        store=company_profile(empresa_id),
+        atendente=seller_name(session["user"].get("id")),
+    )
 
 
 @pwa_admin_bp.post("/pedidos/<int:pedido_id>/cancelar")

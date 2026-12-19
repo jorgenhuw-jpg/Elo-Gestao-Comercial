@@ -50,7 +50,7 @@
                             {% if p.status == 'PENDENTE' %}
                             <form method="post" action="{{ url_for('pwa_admin.aceitar_pedido', pedido_id=p.id) }}">
                                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                                <button class="btn btn-sm btn-success" title="Aceitar pedido">Aceitar</button>
+                                <button class="btn btn-sm btn-success" title="Aceitar pedido e imprimir para a cozinha">Aceitar e imprimir</button>
                             </form>
                             <form method="post" action="{{ url_for('pwa_admin.recusar_pedido', pedido_id=p.id) }}" onsubmit="return confirm('Tem certeza que deseja recusar este pedido? Informe o motivo.')">
                                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">

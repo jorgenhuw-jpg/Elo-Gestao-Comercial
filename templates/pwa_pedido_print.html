@@ -1,0 +1,104 @@
+{% extends 'base.html' %}
+{% block title %}Comanda #{{ pedido.codigo }} · Plift Sys{% endblock %}
+{% block content %}
+<div class="receipt-wrap">
+  <div class="d-flex justify-content-between align-items-start mb-4 gap-3">
+    <div>
+      <div class="eyebrow">COMANDA DE PREPARO · PEDIDO ONLINE</div>
+      <h1 class="h3">Pedido #{{ pedido.codigo }}</h1>
+      <p class="text-secondary">{{ pedido.criado_em }} · {{ store.name }}</p>
+      <span class="badge text-bg-{{
+        'warning' if pedido.status == 'PENDENTE' else
+        'primary' if pedido.status == 'ACEITO' else
+        'info' if pedido.status == 'EM_PREPARACAO' else
+        'secondary' if pedido.status == 'PRONTO' else
+        'success' if pedido.status == 'ENTREGUE' else
+        'danger'
+      }}">{{
+        'Recebido' if pedido.status == 'PENDENTE' else
+        'Pedido Aceito' if pedido.status == 'ACEITO' else
+        'Em preparo' if pedido.status == 'EM_PREPARACAO' else
+        'Finalizado' if pedido.status == 'PRONTO' else
+        'Entregue' if pedido.status == 'ENTREGUE' else
+        'Cancelado'
+      }}</span>
+    </div>
+    <button class="btn btn-outline-primary no-print" type="button" id="printReceipt">Imprimir</button>
+  </div>
+
+  <section class="panel">
+    <div class="row g-3">
+      <div class="col-md-6">
+        <div class="doc-party">
+          <div class="doc-party-title">Loja</div>
+          <strong>{{ store.name }}</strong>
+          {% if store.document %}<div>{{ store.document_label }} {{ store.document }}</div>{% endif %}
+          {% if store.phone %}<div>Telefone {{ store.phone }}</div>{% endif %}
+          {% for line in store.address %}<div>{{ line }}</div>{% endfor %}
+        </div>
+      </div>
+      <div class="col-md-6">
+        <div class="doc-party">
+          <div class="doc-party-title">Cliente</div>
+          <strong>{{ pedido.cliente_nome or '—' }}</strong>
+          {% if pedido.cliente_telefone %}<div>Telefone {{ pedido.cliente_telefone }}</div>{% endif %}
+          {% if pedido.cliente_email %}<div>{{ pedido.cliente_email }}</div>{% endif %}
+          <div>Consumo: <strong>{{ pedido.consumo_label }}</strong></div>
+          {% if pedido.tipo_consumo != 'LOJA' and pedido.endereco_entrega %}
+          <div class="mt-2"><span class="text-secondary">Entrega:</span><br>{{ pedido.endereco_entrega }}</div>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+
+    <hr>
+    <h2 class="h6">Itens para preparo</h2>
+    <div class="table-responsive">
+      <table class="table">
+        <thead>
+          <tr>
+            <th>Qtd.</th>
+            <th>Produto</th>
+            <th>Complementos / observações</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for item in itens %}
+          <tr>
+            <td class="fw-semibold">{{ item.qty }}</td>
+            <td>{{ item.nome }}</td>
+            <td>{% if item.opcoes %}{{ item.opcoes|join(', ') }}{% else %}<span class="text-secondary">—</span>{% endif %}</td>
+          </tr>
+          {% else %}
+          <tr><td colspan="3" class="text-secondary">Sem itens.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    <div class="row g-3 mt-1">
+      <div class="col-md-6">
+        <div class="doc-party">
+          <div class="doc-party-title">Pagamento</div>
+          <div>Previsto: <strong>{{ pedido.forma_pagamento_prevista or '—' }}</strong></div>
+          <div>Total: <strong>{{ fmt(pedido.total_cents) }}</strong></div>
+        </div>
+      </div>
+      <div class="col-md-6">
+        <div class="doc-party">
+          <div class="doc-party-title">Atendimento</div>
+          <div>Atendente: <strong>{{ atendente or '—' }}</strong></div>
+          {% if pedido.observacoes %}<div class="mt-2"><span class="text-secondary">Observações:</span><br>{{ pedido.observacoes }}</div>{% endif %}
+        </div>
+      </div>
+    </div>
+
+    <p class="small text-secondary mt-4">Comanda interna de preparo. Não substitui documento fiscal.</p>
+  </section>
+
+  <div class="d-flex flex-wrap gap-2 mt-3 no-print">
+    <a class="btn btn-primary" href="{{ url_for('pwa_admin.pedidos_online') }}">Voltar aos pedidos online</a>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static',filename='receipt.js') }}?v={{ asset_version('receipt.js') }}" defer></script>{% endblock %}
