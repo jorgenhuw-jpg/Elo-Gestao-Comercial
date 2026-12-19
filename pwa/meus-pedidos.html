@@ -5,7 +5,7 @@
 <title>Meus pedidos · Plift Sys</title>
 <link rel="manifest" href="/pwa/manifest.json">
 <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-sRIl4kxILFvY47J16cr9ZwB07vP4J8+LH7qKQnuqkuIAvNWLzeN8tE5YBujZqJLB" crossorigin="anonymous">
-<link href="/pwa/css/design.css?v=20261218c" rel="stylesheet">
+<link href="/pwa/css/design.css?v=20261218d" rel="stylesheet">
 <style>
   .pedidos-tabs { display: flex; gap: 0.5rem; margin-bottom: 1rem; }
   .pedidos-tabs button {
@@ -144,9 +144,9 @@
   </nav>
 </div>
 
-<script src="/pwa/js/api.js?v=20261218c"></script>
-<script src="/pwa/js/auth.js?v=20261218c"></script>
-<script src="/pwa/js/app.js?v=20261218c"></script>
+<script src="/pwa/js/api.js?v=20261218d"></script>
+<script src="/pwa/js/auth.js?v=20261218d"></script>
+<script src="/pwa/js/app.js?v=20261218d"></script>
 <script>
 const cliente = obterCliente();
 if (!cliente) {
@@ -219,6 +219,7 @@ const PAGAMENTO_LABELS = {
 const STATUS_EM_ANDAMENTO = new Set(["PENDENTE", "ACEITO", "EM_PREPARACAO", "PRONTO"]);
 let todosPedidos = [];
 let abaAtual = "andamento";
+let abaInicialDefinida = false;
 
 function pedidosDaAba() {
   return todosPedidos.filter((p) => (
@@ -251,9 +252,9 @@ function renderizarPedidos() {
     if (!todosPedidos.length) {
       container.innerHTML = '<div class="empty-state"><div class="empty-icon">📭</div><p>Voce ainda nao fez pedidos.</p><a href="/pwa/catalogo.html" class="btn-plift">Fazer primeiro pedido</a></div>';
     } else if (abaAtual === "andamento") {
-      container.innerHTML = '<div class="empty-state"><div class="empty-icon">✅</div><p>Voce nao tem pedidos em andamento.</p></div>';
+      container.innerHTML = '<div class="empty-state"><div class="empty-icon">✅</div><p>Voce nao tem pedidos em andamento.</p><button type="button" class="btn-plift mt-2" onclick="definirAba(&#39;historico&#39;)">Ver historico</button></div>';
     } else {
-      container.innerHTML = '<div class="empty-state"><div class="empty-icon">🗂️</div><p>Nenhum pedido no historico ainda.</p></div>';
+      container.innerHTML = '<div class="empty-state"><div class="empty-icon">🗂️</div><p>Nenhum pedido no historico ainda.</p><button type="button" class="btn-plift mt-2" onclick="definirAba(&#39;andamento&#39;)">Ver andamento</button></div>';
     }
     return;
   }
@@ -327,8 +328,18 @@ async function carregarPedidos({ silencioso = false } = {}) {
   try {
     const dados = await listarMeusPedidos();
     todosPedidos = Array.isArray(dados.pedidos) ? dados.pedidos : [];
+    // Na primeira carga, mostra o historico quando nao ha pedidos em andamento,
+    // garantindo que o ultimo pedido do cliente fique visivel.
+    if (!abaInicialDefinida) {
+      const temAndamento = todosPedidos.some((p) => STATUS_EM_ANDAMENTO.has(p.status));
+      const temHistorico = todosPedidos.some((p) => !STATUS_EM_ANDAMENTO.has(p.status));
+      if (!temAndamento && temHistorico) {
+        abaAtual = "historico";
+      }
+      abaInicialDefinida = true;
+    }
     atualizarRotulosAbas();
-    renderizarPedidos();
+    definirAba(abaAtual);
   } catch (err) {
     if (!silencioso) {
       document.getElementById("listaPedidos").innerHTML = '<div class="alert alert-danger">Nao foi possivel carregar os pedidos.</div>';
