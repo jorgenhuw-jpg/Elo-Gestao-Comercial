@@ -4,7 +4,7 @@ A venda só é criada quando o pagamento é confirmado manualmente no PDV.
 A função é idempotente: um mesmo pedido PWA nunca gera duas vendas.
 """
 
-from .sales import new_receipt_code
+from ..sales import PAY_METHODS, new_receipt_code
 
 
 def find_sale_for_pedido(db, pedido_id):
@@ -120,4 +120,72 @@ def create_sale_from_pwa_pedido(db, pedido_id, cash_id, user_id, method):
         "INSERT INTO payments(sale_id,method,amount_cents) VALUES(?,?,?)",
         (sale_id, method, total),
     )
+
+    # Entrada financeira da venda PWA (caixa).
+    db.execute(
+        "INSERT INTO financial_entries(kind,category,description,amount_cents,"
+        "paid_at,user_id) VALUES(?,?,?,?,date('now','localtime'),?)",
+        (
+            "ENTRADA",
+            "Venda PWA",
+            "Venda PWA " + codigo + " · pedido " + (pedido["codigo"] or str(pedido_id)),
+            total,
+            user_id,
+        ),
+    )
     return sale_id, codigo, True
+
+
+def backfill_pedidos_entregues(db, user_id):
+    """Gera vendas para pedidos PWA antigos já entregues e sem venda vinculada.
+
+    Usado para backfill de pedidos que estavam ENTREGUE antes da mudança e foram
+    migrados para AGUARDANDO_PAGAMENTO. Considera-os pagos (entrega já feita),
+    usando a forma de pagamento prevista no pedido e o caixa aberto atual.
+    Retorna a lista de vendas criadas.
+    """
+    caixas = db.execute(
+        "SELECT id FROM cash_sessions WHERE status='OPEN' LIMIT 1"
+    ).fetchall()
+    if not caixas:
+        return []
+    cash_id = caixas[0]["id"]
+
+    pedidos = db.execute(
+        "SELECT id FROM pedidos_pwa "
+        "WHERE status='AGUARDANDO_PAGAMENTO' "
+        "AND id NOT IN (SELECT origin_pwa_pedido_id FROM sales WHERE source='PWA' "
+        "AND origin_pwa_pedido_id IS NOT NULL) "
+        "ORDER BY criado_em ASC"
+    ).fetchall()
+
+    criadas = []
+    for pedido in pedidos:
+        pedido_id = pedido["id"]
+        pedido_row = db.execute(
+            "SELECT * FROM pedidos_pwa WHERE id=?", (pedido_id,)
+        ).fetchone()
+        metodo = (pedido_row["forma_pagamento_prevista"] or "PIX").strip().upper()
+        if metodo not in PAY_METHODS:
+            metodo = "PIX"
+        try:
+            venda_id, codigo, criada = create_sale_from_pwa_pedido(
+                db, pedido_id, cash_id, user_id, metodo
+            )
+            if criada:
+                db.execute(
+                    "UPDATE pedidos_pwa SET status='PAGAMENTO_CONFIRMADO', "
+                    "atualizado_em=CURRENT_TIMESTAMP WHERE id=?",
+                    (pedido_id,),
+                )
+                criadas.append({
+                    "pedido_id": pedido_id,
+                    "pedido_codigo": pedido_row["codigo"],
+                    "venda_id": venda_id,
+                    "receipt_code": codigo,
+                    "metodo": metodo,
+                })
+        except ValueError:
+            # Pula pedidos que não podem ser convertidos (estoque insuficiente etc.)
+            continue
+    return criadas

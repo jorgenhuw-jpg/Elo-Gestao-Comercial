@@ -14,7 +14,7 @@ from .db import master_db, tenant_path, _connect, write_audit
 from .sales import PAY_METHODS
 from .security import roles_required
 from .services.documents import company_profile, seller_name
-from .services.pwa_sales import create_sale_from_pwa_pedido
+from .services.pwa_sales import backfill_pedidos_entregues, create_sale_from_pwa_pedido
 
 pwa_admin_bp = Blueprint("pwa_admin", __name__, url_prefix="/pwa")
 
@@ -360,6 +360,32 @@ def confirmar_pagamento_pedido(pedido_id):
         db.rollback()
         current_app.logger.exception("Falha ao confirmar pagamento PWA.")
         flash("Não foi possível confirmar o pagamento. Tente novamente.", "danger")
+    finally:
+        db.close()
+    return redirect(url_for("pwa_admin.pedidos_online"))
+
+
+@pwa_admin_bp.post("/pedidos/backfill-vendas")
+@roles_required("ADMIN", "ADMIN_LOJA", "LOJA")
+def backfill_vendas_pwa():
+    """Gera vendas para pedidos PWA antigos entregues e sem venda vinculada."""
+    empresa_id = _company_of_actor()
+    if not empresa_id:
+        abort(403)
+    db = _tenant_conn(empresa_id)
+    try:
+        db.execute("BEGIN IMMEDIATE")
+        criadas = backfill_pedidos_entregues(db, session["user"]["id"])
+        db.commit()
+        write_audit(
+            session["user"]["id"], empresa_id, "PDV_PWA_BACKFILL_VENDAS",
+            f"vendas_criadas={len(criadas)}",
+        )
+        flash(f"{len(criadas)} venda(s) gerada(s) a partir de pedidos PWA entregues.", "success")
+    except Exception:
+        db.rollback()
+        current_app.logger.exception("Falha no backfill de vendas PWA.")
+        flash("Não foi possível executar o backfill. Veja os logs.", "danger")
     finally:
         db.close()
     return redirect(url_for("pwa_admin.pedidos_online"))

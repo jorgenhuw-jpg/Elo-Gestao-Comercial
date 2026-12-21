@@ -2620,6 +2620,121 @@ class SecurityTests(unittest.TestCase):
             estoque_antes,
         )
 
+    def test_pwa_backfill_entregues_gera_venda_e_financeiro(self):
+        """Backfill converte pedidos entregues antigos em venda com entrada financeira."""
+        self.assertEqual(self._google_login().status_code, 200)
+        key = self._db_key(self.company)
+        self.master_change(
+            "UPDATE companies SET pwa_pedidos_ativo=1 WHERE id=?", (self.company,))
+        self.assertEqual(
+            self.client.post("/api/cliente/empresa", json={"db_key": key}).status_code, 200)
+        self.assertEqual(self.client.put("/api/cliente/perfil", json={
+            "cpf_cnpj": "123.456.789-01",
+            "telefone": "(11) 99999-8888",
+            "endereco_entrega": "Rua A, 123 - Centro",
+        }).status_code, 200)
+        pedido = self.client.post("/api/cliente/pedidos", json={
+            "itens": [{"produto_id": 1, "qty": 1}],
+            "forma_pagamento_prevista": "DINHEIRO",
+            "tipo_consumo": "LOJA",
+            "cliente_nome": "Cliente Backfill",
+        })
+        self.assertEqual(pedido.status_code, 201)
+        pedido_id = pedido.get_json()["pedido"]["id"]
+
+        self.login()
+        self.client.get("/pwa/pedidos")
+        for acao in ("aceitar", "preparo", "pronto", "entregar"):
+            self.assertEqual(
+                self.post(f"/pwa/pedidos/{pedido_id}/{acao}", data={}).status_code, 302)
+        self.assertEqual(
+            self.tenant_row("SELECT status FROM pedidos_pwa WHERE id=?", (pedido_id,))["status"],
+            "AGUARDANDO_PAGAMENTO",
+        )
+
+        # Executa backfill como gestor.
+        self.assertEqual(
+            self.post("/pwa/pedidos/backfill-vendas", data={}).status_code, 302)
+        venda = self.tenant_row(
+            "SELECT * FROM sales WHERE source='PWA' AND origin_pwa_pedido_id=?",
+            (pedido_id,))
+        self.assertIsNotNone(venda)
+        self.assertEqual(venda["status"], "COMPLETED")
+        self.assertEqual(
+            self.tenant_row("SELECT status FROM pedidos_pwa WHERE id=?", (pedido_id,))["status"],
+            "PAGAMENTO_CONFIRMADO",
+        )
+
+        # Entrada financeira registrada.
+        lancamento = self.tenant_row(
+            "SELECT * FROM financial_entries WHERE description LIKE ? AND kind='ENTRADA'",
+            ("%Venda PWA " + venda["receipt_code"] + "%",))
+        self.assertIsNotNone(lancamento)
+        self.assertEqual(lancamento["amount_cents"], venda["total_cents"])
+
+        # Backfill repetido nao duplica.
+        self.assertEqual(
+            self.post("/pwa/pedidos/backfill-vendas", data={}).status_code, 302)
+        self.assertEqual(
+            self.tenant_row("SELECT COUNT(*) AS n FROM sales WHERE source='PWA' "
+                            "AND origin_pwa_pedido_id=?", (pedido_id,))["n"], 1)
+
+    def test_pwa_avaliacao_somente_pagamento_confirmado(self):
+        """Avaliacao so e permitida apos pagamento confirmado."""
+        self.assertEqual(self._google_login().status_code, 200)
+        key = self._db_key(self.company)
+        self.master_change(
+            "UPDATE companies SET pwa_pedidos_ativo=1 WHERE id=?", (self.company,))
+        self.assertEqual(
+            self.client.post("/api/cliente/empresa", json={"db_key": key}).status_code, 200)
+        self.assertEqual(self.client.put("/api/cliente/perfil", json={
+            "cpf_cnpj": "123.456.789-01",
+            "telefone": "(11) 99999-8888",
+            "endereco_entrega": "Rua A, 123 - Centro",
+        }).status_code, 200)
+        pedido = self.client.post("/api/cliente/pedidos", json={
+            "itens": [{"produto_id": 1, "qty": 1}],
+            "forma_pagamento_prevista": "PIX",
+            "tipo_consumo": "LOJA",
+            "cliente_nome": "Cliente Avaliacao",
+        })
+        self.assertEqual(pedido.status_code, 201)
+        pedido_id = pedido.get_json()["pedido"]["id"]
+
+        self.login()
+        self.client.get("/pwa/pedidos")
+        for acao in ("aceitar", "preparo", "pronto", "entregar"):
+            self.assertEqual(
+                self.post(f"/pwa/pedidos/{pedido_id}/{acao}", data={}).status_code, 302)
+
+        # Volta ao cliente: em AGUARDANDO_PAGAMENTO nao pode avaliar.
+        self.assertEqual(self._google_login().status_code, 200)
+        nao_pode = self.client.post(f"/api/cliente/pedidos/{pedido_id}/avaliacao", json={
+            "estrelas": 5, "comentario": "muito bom",
+        })
+        self.assertEqual(nao_pode.status_code, 400)
+
+        # Confirma pagamento no PDV.
+        self.login()
+        self.client.get("/pwa/pedidos")
+        self.assertEqual(
+            self.post(f"/pwa/pedidos/{pedido_id}/confirmar-pagamento",
+                      data={"method": "PIX"}).status_code, 302)
+        self.assertEqual(
+            self.tenant_row("SELECT status FROM pedidos_pwa WHERE id=?", (pedido_id,))["status"],
+            "PAGAMENTO_CONFIRMADO",
+        )
+
+        # Agora pode avaliar (re-vincula empresa apos login do gestor ter sobrescrito a sessao).
+        self.assertEqual(self._google_login().status_code, 200)
+        key = self._db_key(self.company)
+        self.assertEqual(
+            self.client.post("/api/cliente/empresa", json={"db_key": key}).status_code, 200)
+        pode = self.client.post(f"/api/cliente/pedidos/{pedido_id}/avaliacao", json={
+            "estrelas": 5, "comentario": "otimo",
+        })
+        self.assertEqual(pode.status_code, 200, pode.get_data(as_text=True))
+
     def test_customer_store_binding_requires_login_and_enabled_store(self):
         key = self._db_key(self.other_company)
         anonymous = self.client.post("/api/cliente/empresa", json={"db_key": key})

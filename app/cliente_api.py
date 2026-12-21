@@ -1199,9 +1199,9 @@ def avaliar_pedido(pedido_id):
         if not pedido:
             db.rollback()
             abort(404, "Pedido nao encontrado.")
-        if pedido["status"] not in ("ENTREGUE", "AGUARDANDO_PAGAMENTO", "PAGAMENTO_CONFIRMADO"):
+        if pedido["status"] != "PAGAMENTO_CONFIRMADO":
             db.rollback()
-            return jsonify({"ok": False, "erro": "So e possivel avaliar pedidos entregues."}), 400
+            return jsonify({"ok": False, "erro": "So e possivel avaliar pedidos com pagamento confirmado."}), 400
 
         db.execute(
             "INSERT INTO avaliacoes_pedido(pedido_id, cliente_id, estrelas, comentario) "
