@@ -97,8 +97,21 @@ def pedidos_online():
                 }
                 for v in vendas
             }
+            avaliacoes = db.execute(
+                f"SELECT pedido_id, estrelas, comentario FROM avaliacoes_pedido "
+                f"WHERE pedido_id IN ({marcadores})",
+                ids,
+            ).fetchall()
+            avaliacoes_por_pedido = {
+                a["pedido_id"]: {
+                    "estrelas": a["estrelas"],
+                    "comentario": a["comentario"] or "",
+                }
+                for a in avaliacoes
+            }
         else:
             vendas_por_pedido = {}
+            avaliacoes_por_pedido = {}
         # Enriquece com dados do cliente (tabela clientes_pwa está no master)
         resultado = []
         for row in rows:
@@ -111,6 +124,7 @@ def pedidos_online():
             d["cliente_telefone"] = d.get("cliente_telefone") or (cliente["telefone"] if cliente else "")
             d["consumo_label"] = "Na loja" if d.get("tipo_consumo") == "LOJA" else "Entrega"
             d["venda"] = vendas_por_pedido.get(d["id"])
+            d["avaliacao"] = avaliacoes_por_pedido.get(d["id"])
             resultado.append(d)
         rows = resultado
     finally:

@@ -16,7 +16,7 @@
         <table class="table align-middle">
             <thead>
                 <tr>
-                    <th>Pedido</th><th>Cliente</th><th>Consumo</th><th>Status</th><th>Total</th><th>Pagamento previsto</th><th>Criado em</th><th>Ações</th>
+                    <th>Pedido</th><th>Cliente</th><th>Consumo</th><th>Status</th><th>Total</th><th>Avaliacao</th><th>Pagamento previsto</th><th>Criado em</th><th>Ações</th>
                 </tr>
             </thead>
             <tbody>
@@ -47,6 +47,14 @@
                         }}</span>
                     </td>
                     <td>{{ fmt(p.total_cents) }}</td>
+                    <td>
+                        {% if p.avaliacao %}
+                        <span class="estrelas" title="Avaliacao: {{ p.avaliacao.estrelas }} de 5">{{ p.avaliacao.estrelas | stars }}</span>
+                        {% if p.avaliacao.comentario %}<br><small class="text-secondary">{{ p.avaliacao.comentario }}</small>{% endif %}
+                        {% else %}
+                        <span class="text-muted small">—</span>
+                        {% endif %}
+                    </td>
                     <td>{{ p.forma_pagamento_prevista or '—' }}</td>
                     <td>{{ p.criado_em }}</td>
                     <td class="text-end">

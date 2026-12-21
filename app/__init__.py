@@ -248,4 +248,13 @@ def create_app(test_config=None):
         if any(item["failed"] for item in report):
             raise click.ClickException("Algumas credenciais não puderam ser recriptografadas.")
 
+    @app.template_filter("stars")
+    def stars_filter(estrelas):
+        """Converte um numero de estrelas (1-5) em caracteres ★/☆."""
+        try:
+            n = max(0, min(5, int(estrelas or 0)))
+        except (TypeError, ValueError):
+            n = 0
+        return "★" * n + "☆" * (5 - n)
+
     return app

@@ -1191,7 +1191,7 @@ def avaliar_pedido(pedido_id):
 
     data = request.get_json(silent=True) or {}
     estrelas = int(data.get("estrelas", 0))
-    comentario = str(data.get("comentario", "")).strip()[:1000]
+    comentario = str(data.get("comentario", "")).strip()[:500]
 
     if estrelas < 1 or estrelas > 5:
         return jsonify({"ok": False, "erro": "Informe uma avaliacao de 1 a 5 estrelas."}), 400

@@ -5,7 +5,7 @@
 <title>Meus pedidos · Plift Sys</title>
 <link rel="manifest" href="/pwa/manifest.json">
 <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-sRIl4kxILFvY47J16cr9ZwB07vP4J8+LH7qKQnuqkuIAvNWLzeN8tE5YBujZqJLB" crossorigin="anonymous">
-<link href="/pwa/css/design.css?v=20261221b" rel="stylesheet">
+<link href="/pwa/css/design.css?v=20261221c" rel="stylesheet">
 <style>
   .pedidos-tabs { display: flex; gap: 0.5rem; margin-bottom: 1rem; }
   .pedidos-tabs button {
@@ -144,9 +144,9 @@
   </nav>
 </div>
 
-<script src="/pwa/js/api.js?v=20261221b"></script>
-<script src="/pwa/js/auth.js?v=20261221b"></script>
-<script src="/pwa/js/app.js?v=20261221b"></script>
+<script src="/pwa/js/api.js?v=20261221c"></script>
+<script src="/pwa/js/auth.js?v=20261221c"></script>
+<script src="/pwa/js/app.js?v=20261221c"></script>
 <script>
 const cliente = obterCliente();
 if (!cliente) {
@@ -380,16 +380,74 @@ function estrelasHtml(estrelas) {
   return html;
 }
 
+let pedidoEmAvaliacaoId = null;
+let estrelasSelecionadas = 0;
+
+function abrirModalAvaliacao(pedidoId) {
+  pedidoEmAvaliacaoId = pedidoId;
+  estrelasSelecionadas = 0;
+  const modal = document.getElementById("modalAvaliacao");
+  const estrelasContainer = document.getElementById("estrelasAvaliacao");
+  const comentario = document.getElementById("comentarioAvaliacao");
+  const contador = document.getElementById("contadorAvaliacao");
+  const btnFinalizar = document.getElementById("btnFinalizarAvaliacao");
+
+  estrelasContainer.innerHTML = "";
+  for (let i = 1; i <= 5; i++) {
+    const estrela = document.createElement("span");
+    estrela.className = "estrela-estrela";
+    estrela.dataset.valor = i;
+    estrela.textContent = "&#9734;";
+    estrela.title = `${i} estrela${i > 1 ? "s" : ""}`;
+    estrela.onclick = () => selecionarEstrela(i);
+    estrela.onmouseover = () => destacarEstrelas(i);
+    estrela.onmouseout = () => destacarEstrelas(estrelasSelecionadas);
+    estrelasContainer.appendChild(estrela);
+  }
+  comentario.value = "";
+  contador.textContent = "0/500";
+  btnFinalizar.disabled = true;
+  modal.style.display = "flex";
+  modal.setAttribute("aria-hidden", "false");
+}
+
+function selecionarEstrela(valor) {
+  estrelasSelecionadas = valor;
+  const estrelas = document.querySelectorAll("#estrelasAvaliacao .estrela-estrela");
+  estrelas.forEach((el, i) => {
+    el.textContent = i + 1 <= valor ? "&#9733;" : "&#9734;";
+    el.classList.toggle("selecionada", i + 1 <= valor);
+  });
+  document.getElementById("btnFinalizarAvaliacao").disabled = valor === 0;
+}
+
+function destacarEstrelas(valor) {
+  const estrelas = document.querySelectorAll("#estrelasAvaliacao .estrela-estrela");
+  estrelas.forEach((el, i) => {
+    el.textContent = i + 1 <= valor ? "&#9733;" : "&#9734;";
+  });
+}
+
+function fecharModalAvaliacao() {
+  document.getElementById("modalAvaliacao").style.display = "none";
+  document.getElementById("modalAvaliacao").setAttribute("aria-hidden", "true");
+  pedidoEmAvaliacaoId = null;
+  estrelasSelecionadas = 0;
+}
+
 async function avaliarPedido(pedidoId) {
-  const estrelas = prompt("Avalie de 1 a 5 estrelas:", "5");
-  if (!estrelas || estrelas < 1 || estrelas > 5) return;
-  const comentario = prompt("Comentario (opcional):", "");
+  abrirModalAvaliacao(pedidoId);
+}
+
+async function finalizarAvaliacao() {
+  if (!pedidoEmAvaliacaoId || estrelasSelecionadas === 0) return;
+  const comentario = document.getElementById("comentarioAvaliacao").value || "";
   try {
-    await avaliacaoPedido(pedidoId, estrelas, comentario || "");
-    // Atualiza o estado local para exibir as estrelas sem recarregar a pagina.
-    const pedido = todosPedidos.find((p) => p.id === pedidoId);
+    await avaliacaoPedido(pedidoEmAvaliacaoId, estrelasSelecionadas, comentario);
+    fecharModalAvaliacao();
+    const pedido = todosPedidos.find((p) => p.id === pedidoEmAvaliacaoId);
     if (pedido) {
-      pedido.avaliacao = { estrelas: Number(estrelas) };
+      pedido.avaliacao = { estrelas: estrelasSelecionadas, comentario };
     }
     renderizarPedidos();
     mostrarAlerta("alerta", "success", "Avaliacao registrada!");
@@ -502,6 +560,37 @@ document.addEventListener("visibilitychange", atualizarPedidosEmSegundoPlano);
 window.addEventListener("focus", atualizarPedidosEmSegundoPlano);
 
 carregarPedidos();
+
+// Eventos do modal de avaliacao
+document.getElementById("btnFinalizarAvaliacao").addEventListener("click", finalizarAvaliacao);
+document.getElementById("btnFecharAvaliacao").addEventListener("click", fecharModalAvaliacao);
+document.getElementById("comentarioAvaliacao").addEventListener("input", (e) => {
+  document.getElementById("contadorAvaliacao").textContent = `${e.target.value.length}/500`;
+});
+// Fecha o modal clicando fora do conteudo
+document.getElementById("modalAvaliacao").addEventListener("click", (e) => {
+  if (e.target.id === "modalAvaliacao") fecharModalAvaliacao();
+});
 </script>
 </body>
+<div class="modal" id="modalAvaliacao" aria-hidden="true" role="dialog" aria-modal="true" aria-label="Avaliar pedido">
+  <div class="modal-backdrop" onclick="fecharModalAvaliacao()"></div>
+  <div class="modal-content">
+    <div class="modal-header">
+      <h2 class="modal-title">Avaliar pedido</h2>
+      <button class="btn-close" id="btnFecharAvaliacao" aria-label="Fechar">&#215;</button>
+    </div>
+    <div class="modal-body">
+      <p class="text-secondary small">Quanto estrelas voce daria para este pedido?</p>
+      <div class="estrelas-container" id="estrelasAvaliacao"></div>
+      <p class="text-secondary small mt-2">Observacao (opcional, ate 500 caracteres)</p>
+      <textarea id="comentarioAvaliacao" rows="3" class="form-control" placeholder="Sua opiniao ajuda a melhorar!"></textarea>
+      <div class="text-end small text-secondary mt-1" id="contadorAvaliacao">0/500</div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-outline-secondary" id="btnFecharAvaliacao">Cancelar</button>
+      <button class="btn btn-plift" id="btnFinalizarAvaliacao" disabled>Finalizar avaliacao</button>
+    </div>
+  </div>
+</div>
 </html>

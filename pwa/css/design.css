@@ -286,6 +286,29 @@ a.btn-plift:hover {
 .status-PAGAMENTO_CONFIRMADO { background: rgba(25, 135, 84, 0.25); color: #86efac; }
 .status-CANCELLED, .status-CANCELADO { background: rgba(160, 168, 169, 0.2); color: #a0a8a9; }
 .estrelas { color: #ff6338; font-size: 1.1rem; letter-spacing: 2px; }
+.estrela-estrela { font-size: 1.6rem; cursor: pointer; color: #d1d5db; user-select: none; }
+.estrela-estrela.selecionada { color: #ff6338; }
+
+/* Modal de avaliacao */
+.modal { display: none; position: fixed; inset: 0; z-index: 2000; justify-content: center; align-items: center; }
+.modal-backdrop { position: absolute; inset: 0; background: rgba(5,7,8,0.7); backdrop-filter: blur(4px); }
+.modal-content { position: relative; background: var(--surface); border: 1px solid var(--edge); border-radius: 1rem; width: 92%; max-width: 420px; max-height: 90vh; overflow: auto; box-shadow: 0 24px 48px rgba(0,0,0,0.4); animation: modalEntrar 0.25s ease-out; }
+.modal-header { display: flex; justify-content: space-between; align-items: center; padding: 1rem 1.25rem; border-bottom: 1px solid var(--edge); }
+.modal-title { margin: 0; font-size: 1.25rem; color: var(--text); }
+.btn-close { background: transparent; border: none; font-size: 1.5rem; line-height: 1; cursor: pointer; color: var(--text-muted); padding: 0 0.25rem; }
+.btn-close:hover { color: var(--text); }
+.modal-body { padding: 1rem 1.25rem; }
+.modal-body .text-secondary { display: block; margin-bottom: 0.5rem; }
+.modal-body textarea { width: 100%; resize: vertical; font-family: inherit; }
+.modal-footer { display: flex; justify-content: flex-end; gap: 0.5rem; padding: 0.75rem 1.25rem; border-top: 1px solid var(--edge); }
+
+/* Estrelas da tela de avaliacao modal */
+.estrelas-container { display: flex; gap: 0.35rem; justify-content: center; margin: 1rem 0; }
+
+@keyframes modalEntrar {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: translateY(0); }
+}
 
 /* Itens de pedido */
 .order-item {
