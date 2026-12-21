@@ -798,10 +798,13 @@ def listar_pedidos():
     db = _get_tenant_conn(empresa_id)
     try:
         rows = db.execute(
-            "SELECT id, codigo, status, total_cents, forma_pagamento_prevista,"
-            " tipo_consumo, criado_em, atualizado_em FROM pedidos_pwa "
-            "WHERE cliente_id=? ORDER BY criado_em DESC",
-            (customer_id,),
+            "SELECT p.id, p.codigo, p.status, p.total_cents, p.forma_pagamento_prevista,"
+            " p.tipo_consumo, p.criado_em, p.atualizado_em, "
+            "a.estrelas AS avaliacao_estrelas "
+            "FROM pedidos_pwa p "
+            "LEFT JOIN avaliacoes_pedido a ON a.pedido_id=p.id AND a.cliente_id=? "
+            "WHERE p.cliente_id=? ORDER BY p.criado_em DESC",
+            (customer_id, customer_id),
         ).fetchall()
     finally:
         db.close()
@@ -811,7 +814,11 @@ def listar_pedidos():
          "forma_pagamento_prevista": r["forma_pagamento_prevista"],
          "tipo_consumo": r["tipo_consumo"] or "ENTREGA",
          "criado_em": r["criado_em"],
-          "atualizado_em": r["atualizado_em"] or r["criado_em"]} for r in rows
+          "atualizado_em": r["atualizado_em"] or r["criado_em"],
+          "avaliacao": (
+            {"estrelas": r["avaliacao_estrelas"]} if r["avaliacao_estrelas"] is not None else None
+          )
+        } for r in rows
     ]})
 
 

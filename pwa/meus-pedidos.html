@@ -5,7 +5,7 @@
 <title>Meus pedidos · Plift Sys</title>
 <link rel="manifest" href="/pwa/manifest.json">
 <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-sRIl4kxILFvY47J16cr9ZwB07vP4J8+LH7qKQnuqkuIAvNWLzeN8tE5YBujZqJLB" crossorigin="anonymous">
-<link href="/pwa/css/design.css?v=20261221a" rel="stylesheet">
+<link href="/pwa/css/design.css?v=20261221b" rel="stylesheet">
 <style>
   .pedidos-tabs { display: flex; gap: 0.5rem; margin-bottom: 1rem; }
   .pedidos-tabs button {
@@ -144,9 +144,9 @@
   </nav>
 </div>
 
-<script src="/pwa/js/api.js?v=20261221a"></script>
-<script src="/pwa/js/auth.js?v=20261221a"></script>
-<script src="/pwa/js/app.js?v=20261221a"></script>
+<script src="/pwa/js/api.js?v=20261221b"></script>
+<script src="/pwa/js/auth.js?v=20261221b"></script>
+<script src="/pwa/js/app.js?v=20261221b"></script>
 <script>
 const cliente = obterCliente();
 if (!cliente) {
@@ -278,10 +278,18 @@ function renderizarPedidos() {
         <button class="btn btn-sm btn-outline-danger" onclick="cancelarPedido(${p.id})">Cancelar</button>
       `;
     } else if (["ENTREGUE", "AGUARDANDO_PAGAMENTO", "PAGAMENTO_CONFIRMADO"].includes(p.status)) {
-      acoesHtml = `
-        <button class="btn btn-sm btn-outline-secondary" onclick="avaliarPedido(${p.id})">Avaliar</button>
-        <button class="btn btn-sm btn-primary" onclick="recomprar(${p.id})">Recomprar</button>
-      `;
+      if (p.avaliacao) {
+        acoesHtml = `
+          <span class="estrelas" title="Avaliacao: ${p.avaliacao.estrelas} de 5">${estrelasHtml(p.avaliacao.estrelas)}</span>
+          <span class="text-secondary small">Avaliado</span>
+          <button class="btn btn-sm btn-primary" onclick="recomprar(${p.id})">Recomprar</button>
+        `;
+      } else {
+        acoesHtml = `
+          <button class="btn btn-sm btn-outline-secondary" onclick="avaliarPedido(${p.id})">Avaliar</button>
+          <button class="btn btn-sm btn-primary" onclick="recomprar(${p.id})">Recomprar</button>
+        `;
+      }
     }
 
     let pagamentoHtml = "";
@@ -363,14 +371,28 @@ function atualizarPedidosEmSegundoPlano() {
   }
 }
 
+function estrelasHtml(estrelas) {
+  const n = Math.max(0, Math.min(5, Number(estrelas) || 0));
+  let html = "";
+  for (let i = 1; i <= 5; i++) {
+    html += i <= n ? "&#9733;" : "&#9734;";
+  }
+  return html;
+}
+
 async function avaliarPedido(pedidoId) {
   const estrelas = prompt("Avalie de 1 a 5 estrelas:", "5");
   if (!estrelas || estrelas < 1 || estrelas > 5) return;
   const comentario = prompt("Comentario (opcional):", "");
   try {
     await avaliacaoPedido(pedidoId, estrelas, comentario || "");
+    // Atualiza o estado local para exibir as estrelas sem recarregar a pagina.
+    const pedido = todosPedidos.find((p) => p.id === pedidoId);
+    if (pedido) {
+      pedido.avaliacao = { estrelas: Number(estrelas) };
+    }
+    renderizarPedidos();
     mostrarAlerta("alerta", "success", "Avaliacao registrada!");
-    setTimeout(() => location.reload(), 1000);
   } catch (err) {
     mostrarAlerta("alerta", "danger", err.message || "Falha ao avaliar.");
   }
