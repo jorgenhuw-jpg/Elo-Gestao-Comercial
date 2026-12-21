@@ -5,7 +5,7 @@
 <title>Meus pedidos · Plift Sys</title>
 <link rel="manifest" href="/pwa/manifest.json">
 <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-sRIl4kxILFvY47J16cr9ZwB07vP4J8+LH7qKQnuqkuIAvNWLzeN8tE5YBujZqJLB" crossorigin="anonymous">
-<link href="/pwa/css/design.css?v=20261221c" rel="stylesheet">
+<link href="/pwa/css/design.css?v=20261221d" rel="stylesheet">
 <style>
   .pedidos-tabs { display: flex; gap: 0.5rem; margin-bottom: 1rem; }
   .pedidos-tabs button {
@@ -144,9 +144,9 @@
   </nav>
 </div>
 
-<script src="/pwa/js/api.js?v=20261221c"></script>
-<script src="/pwa/js/auth.js?v=20261221c"></script>
-<script src="/pwa/js/app.js?v=20261221c"></script>
+<script src="/pwa/js/api.js?v=20261221d"></script>
+<script src="/pwa/js/auth.js?v=20261221d"></script>
+<script src="/pwa/js/app.js?v=20261221d"></script>
 <script>
 const cliente = obterCliente();
 if (!cliente) {
@@ -375,7 +375,7 @@ function estrelasHtml(estrelas) {
   const n = Math.max(0, Math.min(5, Number(estrelas) || 0));
   let html = "";
   for (let i = 1; i <= 5; i++) {
-    html += i <= n ? "&#9733;" : "&#9734;";
+    html += i <= n ? "★" : "☆";
   }
   return html;
 }
@@ -397,7 +397,7 @@ function abrirModalAvaliacao(pedidoId) {
     const estrela = document.createElement("span");
     estrela.className = "estrela-estrela";
     estrela.dataset.valor = i;
-    estrela.textContent = "&#9734;";
+    estrela.textContent = "☆";
     estrela.title = `${i} estrela${i > 1 ? "s" : ""}`;
     estrela.onclick = () => selecionarEstrela(i);
     estrela.onmouseover = () => destacarEstrelas(i);
@@ -415,7 +415,7 @@ function selecionarEstrela(valor) {
   estrelasSelecionadas = valor;
   const estrelas = document.querySelectorAll("#estrelasAvaliacao .estrela-estrela");
   estrelas.forEach((el, i) => {
-    el.textContent = i + 1 <= valor ? "&#9733;" : "&#9734;";
+    el.textContent = i + 1 <= valor ? "★" : "☆";
     el.classList.toggle("selecionada", i + 1 <= valor);
   });
   document.getElementById("btnFinalizarAvaliacao").disabled = valor === 0;
@@ -424,7 +424,7 @@ function selecionarEstrela(valor) {
 function destacarEstrelas(valor) {
   const estrelas = document.querySelectorAll("#estrelasAvaliacao .estrela-estrela");
   estrelas.forEach((el, i) => {
-    el.textContent = i + 1 <= valor ? "&#9733;" : "&#9734;";
+    el.textContent = i + 1 <= valor ? "★" : "☆";
   });
 }
 
