@@ -11,8 +11,10 @@ from datetime import datetime
 from flask import Blueprint, abort, current_app, flash, redirect, render_template, \
     request, session, url_for
 from .db import master_db, tenant_path, _connect, write_audit
+from .sales import PAY_METHODS
 from .security import roles_required
 from .services.documents import company_profile, seller_name
+from .services.pwa_sales import create_sale_from_pwa_pedido
 
 pwa_admin_bp = Blueprint("pwa_admin", __name__, url_prefix="/pwa")
 
@@ -49,7 +51,10 @@ def pedidos_online():
         query = ("SELECT p.* FROM pedidos_pwa p")
         args = []
         conditions = []
-        if status in ("PENDENTE", "ACEITO", "EM_PREPARACAO", "PRONTO", "ENTREGUE", "CANCELADO"):
+        if status in (
+            "PENDENTE", "ACEITO", "EM_PREPARACAO", "PRONTO", "ENTREGUE",
+            "AGUARDANDO_PAGAMENTO", "PAGAMENTO_CONFIRMADO", "CANCELADO",
+        ):
             conditions.append("p.status=?")
             args.append(status)
         if conditions:
@@ -81,6 +86,19 @@ def pedidos_online():
                         if isinstance(o, dict) and o.get("nome")
                     ],
                 })
+            vendas = db.execute(
+                "SELECT origin_pwa_pedido_id, id, receipt_code FROM sales "
+                f"WHERE origin_pwa_pedido_id IN ({marcadores})",
+                ids,
+            ).fetchall()
+            vendas_por_pedido = {
+                v["origin_pwa_pedido_id"]: {
+                    "id": v["id"], "codigo": v["receipt_code"]
+                }
+                for v in vendas
+            }
+        else:
+            vendas_por_pedido = {}
         # Enriquece com dados do cliente (tabela clientes_pwa está no master)
         resultado = []
         for row in rows:
@@ -92,6 +110,7 @@ def pedidos_online():
             d["cliente_email"] = cliente["email"] if cliente else ""
             d["cliente_telefone"] = d.get("cliente_telefone") or (cliente["telefone"] if cliente else "")
             d["consumo_label"] = "Na loja" if d.get("tipo_consumo") == "LOJA" else "Entrega"
+            d["venda"] = vendas_por_pedido.get(d["id"])
             resultado.append(d)
         rows = resultado
     finally:
@@ -252,7 +271,7 @@ def pronto_pedido(pedido_id):
 @pwa_admin_bp.post("/pedidos/<int:pedido_id>/entregar")
 @roles_required("ADMIN", "ADMIN_LOJA", "LOJA")
 def entregar_pedido(pedido_id):
-    """Marca o pedido como entregue."""
+    """Entrega o pedido e o coloca automaticamente em aguardo de pagamento."""
     empresa_id = _company_of_actor()
     if not empresa_id:
         abort(403)
@@ -269,17 +288,78 @@ def entregar_pedido(pedido_id):
             db.rollback()
             flash("O pedido precisa estar pronto para ser entregue.", "warning")
             return redirect(url_for("pwa_admin.pedidos_online"))
+        agora = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         db.execute(
-            "UPDATE pedidos_pwa SET status='ENTREGUE', atualizado_em=? WHERE id=?",
-            (datetime.now().strftime("%Y-%m-%d %H:%M:%S"), pedido_id))
+            "UPDATE pedidos_pwa SET status='AGUARDANDO_PAGAMENTO', atualizado_em=? WHERE id=?",
+            (agora, pedido_id))
         db.commit()
         write_audit(session["user"]["id"], empresa_id, "PDV_PEDIDO_ONLINE_ENTREGUE",
-                    f"pedido={pedido_id}")
-        flash("Pedido marcado como entregue.", "success")
+                    f"pedido={pedido_id}; status=AGUARDANDO_PAGAMENTO")
+        flash("Pedido entregue. Aguardando confirmação do pagamento.", "success")
     except Exception:
         db.rollback()
         current_app.logger.exception("Falha ao entregar pedido PWA.")
         flash("Não foi possível atualizar o pedido. Tente novamente.", "danger")
+    finally:
+        db.close()
+    return redirect(url_for("pwa_admin.pedidos_online"))
+
+
+@pwa_admin_bp.post("/pedidos/<int:pedido_id>/confirmar-pagamento")
+@roles_required("ADMIN", "ADMIN_LOJA", "LOJA")
+def confirmar_pagamento_pedido(pedido_id):
+    """Confirma o pagamento no PDV e registra a venda unificada em sales."""
+    empresa_id = _company_of_actor()
+    if not empresa_id:
+        abort(403)
+    db = _tenant_conn(empresa_id)
+    try:
+        db.execute("BEGIN IMMEDIATE")
+        pedido = db.execute(
+            "SELECT id, status, codigo, total_cents, forma_pagamento_prevista "
+            "FROM pedidos_pwa WHERE id=?", (pedido_id,)
+        ).fetchone()
+        if not pedido:
+            db.rollback()
+            abort(404)
+        if pedido["status"] != "AGUARDANDO_PAGAMENTO":
+            db.rollback()
+            flash("O pedido precisa estar aguardando pagamento.", "warning")
+            return redirect(url_for("pwa_admin.pedidos_online"))
+        caixa = db.execute(
+            "SELECT id FROM cash_sessions WHERE status='OPEN' LIMIT 1"
+        ).fetchone()
+        if not caixa:
+            db.rollback()
+            flash("Abra o caixa antes de confirmar o pagamento.", "warning")
+            return redirect(url_for("pwa_admin.pedidos_online"))
+        metodo = (request.form.get("method", "").strip().upper()
+                  or (pedido["forma_pagamento_prevista"] or "").upper())
+        if metodo not in PAY_METHODS:
+            db.rollback()
+            flash("Informe uma forma de pagamento válida (DINHEIRO, PIX, DEBITO ou CREDITO).", "danger")
+            return redirect(url_for("pwa_admin.pedidos_online"))
+        venda_id, codigo_venda, criada = create_sale_from_pwa_pedido(
+            db, pedido_id, caixa["id"], session["user"]["id"], metodo
+        )
+        db.execute(
+            "UPDATE pedidos_pwa SET status='PAGAMENTO_CONFIRMADO', atualizado_em=? WHERE id=?",
+            (datetime.now().strftime("%Y-%m-%d %H:%M:%S"), pedido_id))
+        db.commit()
+        write_audit(
+            session["user"]["id"], empresa_id, "PDV_PEDIDO_ONLINE_PAGAMENTO_CONFIRMADO",
+            f"pedido={pedido_id}; venda={venda_id}; comprovante={codigo_venda}; "
+            f"metodo={metodo}; nova_venda={1 if criada else 0}",
+        )
+        flash(f"Pagamento confirmado. Venda {codigo_venda} registrada no caixa.", "success")
+    except ValueError as exc:
+        db.rollback()
+        current_app.logger.warning("Pagamento PWA recusado: %s", exc)
+        flash(str(exc), "danger")
+    except Exception:
+        db.rollback()
+        current_app.logger.exception("Falha ao confirmar pagamento PWA.")
+        flash("Não foi possível confirmar o pagamento. Tente novamente.", "danger")
     finally:
         db.close()
     return redirect(url_for("pwa_admin.pedidos_online"))
@@ -365,7 +445,9 @@ def cancelar_pedido(pedido_id):
         if not pedido:
             db.rollback()
             abort(404)
-        if pedido["status"] in ("ENTREGUE", "CANCELADO", "CANCELLED"):
+        if pedido["status"] in (
+            "ENTREGUE", "PAGAMENTO_CONFIRMADO", "CANCELADO", "CANCELLED",
+        ):
             db.rollback()
             flash("Este pedido não pode ser cancelado.", "warning")
             return redirect(url_for("pwa_admin.pedidos_online"))

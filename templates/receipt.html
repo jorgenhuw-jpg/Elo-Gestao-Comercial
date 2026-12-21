@@ -16,9 +16,10 @@
     <div class="row g-3">
       <div class="col-md-6">{{ store_block(store) }}</div>
       <div class="col-md-6">
-        {{ party_block('Cliente', client.name if client else 'Venda balcão',
+        {{ party_block('Cliente',
+                       (sale.pwa_cliente_nome if sale.source == 'PWA' and sale.pwa_cliente_nome else (client.name if client else 'Venda balcão')),
                        client.document if client else '',
-                       client.phone if client else '',
+                       (sale.pwa_cliente_telefone if sale.source == 'PWA' and sale.pwa_cliente_telefone else (client.phone if client else '')),
                        client.email if client else '',
                        client.address if client else [],
                        'Venda balcão') }}

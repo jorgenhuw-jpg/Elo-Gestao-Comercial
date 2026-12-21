@@ -5,7 +5,7 @@
     <div>
         <div class="eyebrow">PEDIDOS ONLINE</div>
         <h1>Pedidos pelo app do cliente</h1>
-        <p>Pedidos feitos através do PWA da loja. Aceite, coloque em preparo, finalize e entregue.</p>
+        <p>Pedidos feitos através do PWA da loja. Aceite, prepare, entregue e confirme o pagamento para entrar no faturamento.</p>
     </div>
     <a class="btn btn-primary" href="{{ url_for('pwa_admin.pedidos_online') }}">Atualizar</a>
 </div>
@@ -31,7 +31,9 @@
                             'primary' if p.status == 'ACEITO' else
                             'info' if p.status == 'EM_PREPARACAO' else
                             'secondary' if p.status == 'PRONTO' else
-                            'success' if p.status == 'ENTREGUE' else
+                            'info' if p.status == 'ENTREGUE' else
+                            'warning' if p.status == 'AGUARDANDO_PAGAMENTO' else
+                            'success' if p.status == 'PAGAMENTO_CONFIRMADO' else
                             'danger'
                         }}">{{
                             'Recebido' if p.status == 'PENDENTE' else
@@ -39,6 +41,8 @@
                             'Em preparo' if p.status == 'EM_PREPARACAO' else
                             'Finalizado' if p.status == 'PRONTO' else
                             'Entregue' if p.status == 'ENTREGUE' else
+                            'Aguardando pagamento' if p.status == 'AGUARDANDO_PAGAMENTO' else
+                            'Pagamento confirmado' if p.status == 'PAGAMENTO_CONFIRMADO' else
                             'Cancelado'
                         }}</span>
                     </td>
@@ -80,13 +84,30 @@
                             {% elif p.status == 'PRONTO' %}
                             <form method="post" action="{{ url_for('pwa_admin.entregar_pedido', pedido_id=p.id) }}">
                                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                                <button class="btn btn-sm btn-success" title="Entregar pedido">Entregar</button>
+                                <button class="btn btn-sm btn-success" title="Entregar e aguardar pagamento">Entregar</button>
                             </form>
                             <form method="post" action="{{ url_for('pwa_admin.cancelar_pedido', pedido_id=p.id) }}" onsubmit="return confirm('Tem certeza que deseja cancelar este pedido?')">
                                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                                 <input type="text" name="motivo" placeholder="Motivo" class="form-control form-control-sm d-inline-block" style="width: 110px;">
                                 <button class="btn btn-sm btn-danger">Cancelar</button>
                             </form>
+                            {% elif p.status == 'AGUARDANDO_PAGAMENTO' %}
+                            <form method="post" action="{{ url_for('pwa_admin.confirmar_pagamento_pedido', pedido_id=p.id) }}" class="d-flex gap-1 flex-wrap" onsubmit="return confirm('Confirmar o recebimento do pagamento e registrar a venda?')">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <select name="method" class="form-select form-select-sm" style="width: 110px;" aria-label="Forma de pagamento">
+                                    {% for metodo in ['DINHEIRO', 'PIX', 'DEBITO', 'CREDITO'] %}
+                                    <option value="{{ metodo }}" {% if p.forma_pagamento_prevista == metodo %}selected{% endif %}>{{ metodo }}</option>
+                                    {% endfor %}
+                                </select>
+                                <button class="btn btn-sm btn-success" title="Confirmar pagamento e registrar venda">Confirmar pagamento</button>
+                            </form>
+                            <form method="post" action="{{ url_for('pwa_admin.cancelar_pedido', pedido_id=p.id) }}" onsubmit="return confirm('Tem certeza que deseja cancelar este pedido?')">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <input type="text" name="motivo" placeholder="Motivo" class="form-control form-control-sm d-inline-block" style="width: 110px;">
+                                <button class="btn btn-sm btn-danger">Cancelar</button>
+                            </form>
+                            {% elif p.status == 'PAGAMENTO_CONFIRMADO' and p.venda %}
+                            <a class="btn btn-sm btn-outline-success" href="{{ url_for('sales.receipt', sale_id=p.venda.id) }}">Comprovante {{ p.venda.codigo }}</a>
                             {% endif %}
                         </div>
                     </td>
@@ -100,6 +121,9 @@
                             Entrega · {{ p.cliente_nome or '—' }}{% if p.cliente_telefone %} · Tel: {{ p.cliente_telefone }}{% endif %}{% if p.endereco_entrega %} · {{ p.endereco_entrega }}{% endif %}
                             {% endif %}
                         </div>
+                        {% if p.venda %}
+                        <div class="small text-success mb-1">Venda registrada: {{ p.venda.codigo }} (origem PWA)</div>
+                        {% endif %}
                         <small class="text-secondary">Itens do pedido</small>
                         <ul class="mb-0 ps-3">
                             {% for item in itens_por_pedido.get(p.id, []) %}

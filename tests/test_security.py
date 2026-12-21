@@ -2506,15 +2506,119 @@ class SecurityTests(unittest.TestCase):
             self.post(f"/pwa/pedidos/{pedido_id}/entregar", data={}).status_code, 302)
         self.assertEqual(
             self.tenant_row("SELECT status FROM pedidos_pwa WHERE id=?", (pedido_id,))["status"],
-            "ENTREGUE",
+            "AGUARDANDO_PAGAMENTO",
         )
 
         self.assertEqual(self._google_login().status_code, 200)
         lista = self.client.get("/api/cliente/pedidos")
         self.assertEqual(lista.status_code, 200)
-        self.assertEqual(lista.get_json()["pedidos"][0]["status"], "ENTREGUE")
+        self.assertEqual(lista.get_json()["pedidos"][0]["status"], "AGUARDANDO_PAGAMENTO")
         detalhe = self.client.get(f"/api/cliente/pedidos/{pedido_id}")
-        self.assertEqual(detalhe.get_json()["pedido"]["status"], "ENTREGUE")
+        self.assertEqual(detalhe.get_json()["pedido"]["status"], "AGUARDANDO_PAGAMENTO")
+
+    def test_pwa_pagamento_confirmado_unifica_venda_no_dashboard(self):
+        """Pagamento confirmado no PDV gera uma única venda PWA com estoque/caixa."""
+        self.assertEqual(self._google_login().status_code, 200)
+        key = self._db_key(self.company)
+        self.master_change(
+            "UPDATE companies SET pwa_pedidos_ativo=1 WHERE id=?", (self.company,))
+        self.assertEqual(
+            self.client.post("/api/cliente/empresa", json={"db_key": key}).status_code, 200)
+        self.assertEqual(self.client.put("/api/cliente/perfil", json={
+            "cpf_cnpj": "123.456.789-01",
+            "telefone": "(11) 99999-8888",
+            "endereco_entrega": "Rua A, 123 - Centro",
+        }).status_code, 200)
+        pedido = self.client.post("/api/cliente/pedidos", json={
+            "itens": [{"produto_id": 1, "qty": 2}],
+            "forma_pagamento_prevista": "PIX",
+            "tipo_consumo": "LOJA",
+            "cliente_nome": "Cliente PWA Unificado",
+        })
+        self.assertEqual(pedido.status_code, 201)
+        pedido_id = pedido.get_json()["pedido"]["id"]
+        estoque_antes = self.tenant_row("SELECT stock FROM products WHERE id=1")["stock"]
+
+        self.login()
+        self.client.get("/pwa/pedidos")
+        for acao in ("aceitar", "preparo", "pronto", "entregar"):
+            self.assertEqual(
+                self.post(f"/pwa/pedidos/{pedido_id}/{acao}", data={}).status_code, 302)
+        self.assertEqual(
+            self.tenant_row("SELECT status FROM pedidos_pwa WHERE id=?", (pedido_id,))["status"],
+            "AGUARDANDO_PAGAMENTO",
+        )
+
+        # Sem caixa aberto, a confirmação é bloqueada.
+        db = _connect(self.tenant_path)
+        db.execute("UPDATE cash_sessions SET status='CLOSED' WHERE id=1")
+        db.commit()
+        db.close()
+        self.assertEqual(
+            self.post(f"/pwa/pedidos/{pedido_id}/confirmar-pagamento",
+                      data={"method": "PIX"}).status_code, 302)
+        self.assertIsNone(
+            self.tenant_row("SELECT id FROM sales WHERE source='PWA' AND origin_pwa_pedido_id=?",
+                            (pedido_id,)))
+
+        db = _connect(self.tenant_path)
+        db.execute("UPDATE cash_sessions SET status='OPEN' WHERE id=1")
+        db.commit()
+        db.close()
+        self.assertEqual(
+            self.post(f"/pwa/pedidos/{pedido_id}/confirmar-pagamento",
+                      data={"method": "PIX"}).status_code, 302)
+        venda = self.tenant_row(
+            "SELECT * FROM sales WHERE source='PWA' AND origin_pwa_pedido_id=?", (pedido_id,))
+        self.assertIsNotNone(venda)
+        self.assertEqual(venda["status"], "COMPLETED")
+        self.assertEqual(venda["cash_id"], 1)
+        self.assertEqual(venda["pwa_cliente_nome"], "Cliente PWA Unificado")
+        self.assertEqual(
+            self.tenant_row("SELECT COUNT(*) AS n FROM sales WHERE source='PWA' "
+                            "AND origin_pwa_pedido_id=?", (pedido_id,))["n"], 1)
+        pagamento = self.tenant_row(
+            "SELECT method, amount_cents FROM payments WHERE sale_id=?", (venda["id"],))
+        self.assertEqual(pagamento["method"], "PIX")
+        self.assertEqual(pagamento["amount_cents"], venda["total_cents"])
+        self.assertEqual(
+            self.tenant_row("SELECT COUNT(*) AS n FROM sale_items WHERE sale_id=?",
+                            (venda["id"],))["n"], 1)
+        self.assertEqual(
+            self.tenant_row("SELECT stock FROM products WHERE id=1")["stock"],
+            estoque_antes - 2)
+        self.assertEqual(
+            self.tenant_row("SELECT status FROM pedidos_pwa WHERE id=?", (pedido_id,))["status"],
+            "PAGAMENTO_CONFIRMADO",
+        )
+
+        # Confirmação repetida não gera nova venda.
+        self.assertEqual(
+            self.post(f"/pwa/pedidos/{pedido_id}/confirmar-pagamento",
+                      data={"method": "PIX"}).status_code, 302)
+        self.assertEqual(
+            self.tenant_row("SELECT COUNT(*) AS n FROM sales WHERE source='PWA' "
+                            "AND origin_pwa_pedido_id=?", (pedido_id,))["n"], 1)
+
+        # Dashboard e histórico passam a enxergar a venda PWA na mesma base.
+        self.assertEqual(self.client.get("/dashboard").status_code, 200)
+        historico = self.client.get("/sales/history")
+        self.assertEqual(historico.status_code, 200)
+        self.assertIn(venda["receipt_code"], historico.get_data(as_text=True))
+        self.assertIn("PWA", historico.get_data(as_text=True))
+
+        # Cancelamento da venda PWA segue o estorno do PDV e sincroniza o pedido.
+        self.assertEqual(
+            self.post(f"/sales/{venda['id']}/cancel", data={"note": "Estorno teste"}).status_code,
+            302)
+        self.assertEqual(
+            self.tenant_row("SELECT status FROM pedidos_pwa WHERE id=?", (pedido_id,))["status"],
+            "CANCELADO",
+        )
+        self.assertEqual(
+            self.tenant_row("SELECT stock FROM products WHERE id=1")["stock"],
+            estoque_antes,
+        )
 
     def test_customer_store_binding_requires_login_and_enabled_store(self):
         key = self._db_key(self.other_company)

@@ -192,7 +192,12 @@ def complete():
 @company_required
 def history():
     start=request.args.get("from",""); end=request.args.get("to","")
-    query="SELECT s.*,c.name AS client_name FROM sales s LEFT JOIN clients c ON c.id=s.client_id WHERE 1=1"; args=[]
+    query=(
+        "SELECT s.*, CASE WHEN s.source='PWA' THEN "
+        "COALESCE(NULLIF(s.pwa_cliente_nome,''),'Cliente PWA') "
+        "ELSE COALESCE(c.name,'Venda balcão') END AS client_name "
+        "FROM sales s LEFT JOIN clients c ON c.id=s.client_id WHERE 1=1"
+    ); args=[]
     if start: query += " AND date(s.created_at)>=date(?)"; args.append(start)
     if end: query += " AND date(s.created_at)<=date(?)"; args.append(end)
     query += " ORDER BY s.id DESC LIMIT 250"
@@ -210,6 +215,8 @@ def receipt(sale_id):
     items=rows("SELECT * FROM sale_items WHERE sale_id=?",(sale_id,)); payments=rows("SELECT * FROM payments WHERE sale_id=?",(sale_id,))
     client = row("SELECT * FROM clients WHERE id=?", (sale["client_id"],)) if sale["client_id"] else None
     origin = row("SELECT order_code FROM orders WHERE sale_id=?", (sale_id,))
+    if not origin and sale["source"] == "PWA" and sale["pwa_pedido_codigo"]:
+        origin = {"order_code": "PWA " + sale["pwa_pedido_codigo"]}
     return render_template(
         "receipt.html", sale=sale, items=items, payments=payments,
         store=company_profile(session["company"]["id"]),
@@ -236,5 +243,9 @@ def cancel(sale_id):
         db.execute("INSERT INTO cash_moves(cash_id,user_id,kind,amount_cents,note) VALUES(?,?,'SANGRIA',?,?)",(sale["cash_id"],session["user"]["id"],cash_payment,"Estorno em dinheiro da venda "+sale["receipt_code"]))
     db.execute("INSERT INTO financial_entries(kind,category,description,amount_cents,paid_at,user_id) VALUES('SAIDA','Estorno de venda',?,?,date('now','localtime'),?)",
         ("Estorno venda "+sale["receipt_code"],sale["total_cents"],session["user"]["id"]))
+    if sale["source"] == "PWA" and sale["origin_pwa_pedido_id"]:
+        db.execute(
+            "UPDATE pedidos_pwa SET status='CANCELADO', atualizado_em=CURRENT_TIMESTAMP "
+            "WHERE id=?", (sale["origin_pwa_pedido_id"],))
     db.commit(); audit("SALE_CANCELLED", sale["receipt_code"]+" · "+note[:200]); flash("Venda cancelada e estoque estornado.","success")
     return redirect(url_for("sales.history"))

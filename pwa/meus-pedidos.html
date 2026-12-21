@@ -5,7 +5,7 @@
 <title>Meus pedidos · Plift Sys</title>
 <link rel="manifest" href="/pwa/manifest.json">
 <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-sRIl4kxILFvY47J16cr9ZwB07vP4J8+LH7qKQnuqkuIAvNWLzeN8tE5YBujZqJLB" crossorigin="anonymous">
-<link href="/pwa/css/design.css?v=20261218d" rel="stylesheet">
+<link href="/pwa/css/design.css?v=20261221a" rel="stylesheet">
 <style>
   .pedidos-tabs { display: flex; gap: 0.5rem; margin-bottom: 1rem; }
   .pedidos-tabs button {
@@ -144,9 +144,9 @@
   </nav>
 </div>
 
-<script src="/pwa/js/api.js?v=20261218d"></script>
-<script src="/pwa/js/auth.js?v=20261218d"></script>
-<script src="/pwa/js/app.js?v=20261218d"></script>
+<script src="/pwa/js/api.js?v=20261221a"></script>
+<script src="/pwa/js/auth.js?v=20261221a"></script>
+<script src="/pwa/js/app.js?v=20261221a"></script>
 <script>
 const cliente = obterCliente();
 if (!cliente) {
@@ -160,6 +160,8 @@ const STATUS_LABELS = {
   EM_PREPARACAO: "Em preparo",
   PRONTO: "Finalizado",
   ENTREGUE: "Entregue",
+  AGUARDANDO_PAGAMENTO: "Aguardando pagamento",
+  PAGAMENTO_CONFIRMADO: "Pagamento confirmado",
   CANCELADO: "Cancelado",
   CANCELLED: "Cancelado",
 };
@@ -169,6 +171,8 @@ const ETAPAS_PEDIDO = [
   { status: "EM_PREPARACAO", label: "Em preparo", descricao: "Seu pedido está sendo preparado." },
   { status: "PRONTO", label: "Finalizado", descricao: "Seu pedido está pronto para entrega ou retirada." },
   { status: "ENTREGUE", label: "Entregue", descricao: "Seu pedido foi entregue/consumido." },
+  { status: "AGUARDANDO_PAGAMENTO", label: "Aguardando pagamento", descricao: "Seu pedido foi entregue. Aguarde a confirmação do pagamento pela loja." },
+  { status: "PAGAMENTO_CONFIRMADO", label: "Pagamento confirmado", descricao: "Pagamento confirmado pela loja. Pedido finalizado." },
 ];
 
 const INDICE_STATUS = {
@@ -177,6 +181,8 @@ const INDICE_STATUS = {
   EM_PREPARACAO: 1,
   PRONTO: 2,
   ENTREGUE: 3,
+  AGUARDANDO_PAGAMENTO: 4,
+  PAGAMENTO_CONFIRMADO: 5,
 };
 
 function indiceEtapaAtual(status) {
@@ -216,7 +222,9 @@ const PAGAMENTO_LABELS = {
   ERROR: "Erro",
 };
 
-const STATUS_EM_ANDAMENTO = new Set(["PENDENTE", "ACEITO", "EM_PREPARACAO", "PRONTO"]);
+const STATUS_EM_ANDAMENTO = new Set([
+  "PENDENTE", "ACEITO", "EM_PREPARACAO", "PRONTO", "ENTREGUE", "AGUARDANDO_PAGAMENTO",
+]);
 let todosPedidos = [];
 let abaAtual = "andamento";
 let abaInicialDefinida = false;
@@ -269,7 +277,7 @@ function renderizarPedidos() {
         <button class="btn btn-sm btn-outline-primary" onclick="alterarPedido(${p.id})">Alterar</button>
         <button class="btn btn-sm btn-outline-danger" onclick="cancelarPedido(${p.id})">Cancelar</button>
       `;
-    } else if (p.status === "ENTREGUE") {
+    } else if (["ENTREGUE", "AGUARDANDO_PAGAMENTO", "PAGAMENTO_CONFIRMADO"].includes(p.status)) {
       acoesHtml = `
         <button class="btn btn-sm btn-outline-secondary" onclick="avaliarPedido(${p.id})">Avaliar</button>
         <button class="btn btn-sm btn-primary" onclick="recomprar(${p.id})">Recomprar</button>

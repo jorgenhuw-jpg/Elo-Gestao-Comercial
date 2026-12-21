@@ -116,6 +116,13 @@ CREATE TABLE IF NOT EXISTS sales (
  discount_cents INTEGER NOT NULL DEFAULT 0, total_cents INTEGER NOT NULL,
  cash_received_cents INTEGER NOT NULL DEFAULT 0, change_cents INTEGER NOT NULL DEFAULT 0,
  status TEXT NOT NULL DEFAULT 'COMPLETED',
+ source TEXT NOT NULL DEFAULT 'PDV' CHECK(source IN ('PDV','PWA')),
+ origin_pwa_pedido_id INTEGER UNIQUE,
+ pwa_pedido_codigo TEXT NOT NULL DEFAULT '',
+ pwa_cliente_nome TEXT NOT NULL DEFAULT '',
+ pwa_cliente_telefone TEXT NOT NULL DEFAULT '',
+ pwa_tipo_consumo TEXT NOT NULL DEFAULT '',
+ pwa_forma_pagamento TEXT NOT NULL DEFAULT '',
  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, cancelled_at TEXT, cancelled_by INTEGER, cancel_note TEXT
 );
 CREATE TABLE IF NOT EXISTS sale_items (
@@ -211,7 +218,7 @@ CREATE TABLE IF NOT EXISTS system_events (
 );
 CREATE TABLE IF NOT EXISTS pedidos_pwa (
  id INTEGER PRIMARY KEY, codigo TEXT NOT NULL UNIQUE, cliente_id INTEGER NOT NULL,
- status TEXT NOT NULL DEFAULT 'PENDENTE' CHECK(status IN ('PENDENTE','ACEITO','EM_PREPARACAO','PRONTO','ENTREGUE','CANCELADO')),
+ status TEXT NOT NULL DEFAULT 'PENDENTE' CHECK(status IN ('PENDENTE','ACEITO','EM_PREPARACAO','PRONTO','ENTREGUE','AGUARDANDO_PAGAMENTO','PAGAMENTO_CONFIRMADO','CANCELADO')),
  total_cents INTEGER NOT NULL CHECK(total_cents>0),
  forma_pagamento_prevista TEXT NOT NULL DEFAULT '', endereco_entrega TEXT NOT NULL DEFAULT '',
  observacoes TEXT NOT NULL DEFAULT '', criado_em TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -695,6 +702,76 @@ def migrate_tenants(app):
                      f"Colunas incluídas: {', '.join(missing_consumo_columns)}. "
                      f"Cópia anterior: {consumo_backup}"),
                 )
+
+            # Status do PWA evoluiu para incluir aguardando/confirmação de pagamento.
+            pedido_sql = conn.execute(
+                "SELECT sql FROM sqlite_master WHERE type='table' AND name='pedidos_pwa'"
+            ).fetchone()
+            pedido_sql = (pedido_sql["sql"] or "") if pedido_sql else ""
+            needs_pwa_status_migration = (
+                "pedidos_pwa" in existing_tables
+                and "AGUARDANDO_PAGAMENTO" not in pedido_sql
+            )
+            pwa_status_backup = None
+            if needs_pwa_status_migration:
+                conn.commit()
+                pwa_status_backup = _backup_tenant(
+                    conn, app.config["TENANT_DIR"], key, "pre-pwa-status-pagamento"
+                )
+                conn.commit()
+                conn.execute("PRAGMA foreign_keys=OFF")
+                conn.executescript("""
+CREATE TABLE IF NOT EXISTS pedidos_pwa_new (
+ id INTEGER PRIMARY KEY, codigo TEXT NOT NULL UNIQUE, cliente_id INTEGER NOT NULL,
+ status TEXT NOT NULL DEFAULT 'PENDENTE' CHECK(status IN ('PENDENTE','ACEITO','EM_PREPARACAO','PRONTO','ENTREGUE','AGUARDANDO_PAGAMENTO','PAGAMENTO_CONFIRMADO','CANCELADO')),
+ total_cents INTEGER NOT NULL CHECK(total_cents>0),
+ forma_pagamento_prevista TEXT NOT NULL DEFAULT '', endereco_entrega TEXT NOT NULL DEFAULT '',
+ observacoes TEXT NOT NULL DEFAULT '', criado_em TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ atualizado_em TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ payment_provider TEXT, payment_external_id TEXT, payment_status TEXT DEFAULT 'PENDING',
+ tipo_consumo TEXT NOT NULL DEFAULT 'ENTREGA', cliente_nome TEXT NOT NULL DEFAULT '',
+ cliente_telefone TEXT NOT NULL DEFAULT ''
+);
+INSERT INTO pedidos_pwa_new(
+ id,codigo,cliente_id,status,total_cents,forma_pagamento_prevista,endereco_entrega,observacoes,
+ criado_em,atualizado_em,payment_provider,payment_external_id,payment_status,
+ tipo_consumo,cliente_nome,cliente_telefone
+)
+SELECT
+ id,codigo,cliente_id,
+ CASE WHEN status='ENTREGUE' THEN 'AGUARDANDO_PAGAMENTO' ELSE status END,
+ total_cents,forma_pagamento_prevista,endereco_entrega,observacoes,
+ criado_em,atualizado_em,payment_provider,payment_external_id,payment_status,
+ COALESCE(tipo_consumo,'ENTREGA'),COALESCE(cliente_nome,''),COALESCE(cliente_telefone,'')
+FROM pedidos_pwa;
+DROP TABLE pedidos_pwa;
+ALTER TABLE pedidos_pwa_new RENAME TO pedidos_pwa;
+""")
+                conn.execute("PRAGMA foreign_keys=ON")
+                conn.execute(
+                    "INSERT INTO system_events(event, detail) VALUES(?,?)",
+                    ("PWA_STATUS_PAGAMENTO_MIGRATION",
+                     "Status PWA ampliado (aguardando/confirmação pagamento); ENTREGUE antigo migrado para AGUARDANDO_PAGAMENTO. "
+                     f"Cópia anterior: {pwa_status_backup}"),
+                )
+            # Vendas unificadas (PDV + PWA) para dashboard/histórico.
+            _ensure_columns(conn, "sales", (
+                ("source", "TEXT NOT NULL DEFAULT 'PDV'"),
+                ("origin_pwa_pedido_id", "INTEGER"),
+                ("pwa_pedido_codigo", "TEXT NOT NULL DEFAULT ''"),
+                ("pwa_cliente_nome", "TEXT NOT NULL DEFAULT ''"),
+                ("pwa_cliente_telefone", "TEXT NOT NULL DEFAULT ''"),
+                ("pwa_tipo_consumo", "TEXT NOT NULL DEFAULT ''"),
+                ("pwa_forma_pagamento", "TEXT NOT NULL DEFAULT ''"),
+            ))
+            conn.execute(
+                "CREATE UNIQUE INDEX IF NOT EXISTS ux_sales_origin_pwa_pedido_id "
+                "ON sales(origin_pwa_pedido_id) WHERE origin_pwa_pedido_id IS NOT NULL"
+            )
+            conn.execute(
+                "CREATE INDEX IF NOT EXISTS ix_sales_source_created_at "
+                "ON sales(source, created_at)"
+            )
             if missing_order_tables or missing_checkout_order:
                 changes = []
                 if missing_order_tables:
